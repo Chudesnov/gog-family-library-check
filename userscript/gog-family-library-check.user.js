@@ -1,8 +1,9 @@
 // ==UserScript==
 // @name         GOG Family Library Check
 // @namespace    gog-family-library-check
-// @version      1.1.0
-// @description  Показывает на GOG, какие игры уже есть у второго члена семьи
+// @version      1.2.0
+// @description  Shows on GOG which games the other family member already owns
+// @description:ru  Показывает на GOG, какие игры уже есть у второго члена семьи
 // @match        https://www.gog.com/*
 // @run-at       document-end
 // @inject-into  content
@@ -43,6 +44,140 @@
     await GM.setValue(key, value);
   }
 
+  // --- texts: follow the site's "Language & currency" setting, English otherwise ---
+
+  // Placeholders: {n} partner name, {d} relative time, {c} count, {x} details.
+  // Avoid wording that needs the name declined; Russian gets its own form, see partnerName().
+  const TEXTS = {
+    en: {
+      title: 'Family library',
+      yes: '{n} owns this', partial: '{n} owns part of this: {x}',
+      no: '{n}: not found (data: {d}). Bundles and other editions may go undetected',
+      noStale: '{n}: not found, but the data is out of date ({d})',
+      unknown: 'Not checked: {x}', noId: 'could not get the game ID', checking: 'Checking…', dataAge: ' (data: {d})',
+      notConfigured: 'script is not set up', notLoaded: 'list not loaded yet',
+      notSent: '{n}: list not sent yet', stale: '{n}: data is out of date ({d})', incomplete: 'Labels incomplete. {x}',
+      token: 'Token', tokenSaved: 'saved, type to replace', save: 'Save', sync: 'Sync now',
+      syncing: 'Syncing…', done: 'Done', partly: 'Something failed, see above',
+      needConfig: 'Save the URL and token first', needHttps: 'An https:// address is required', needToken: 'Enter the token',
+      partnerInfo: '{n}: {c}, updated {d}.', ownInfo: 'My list: {c}, sent {d}.', ownNone: 'My list has not been sent yet.', error: 'Error: {x}.',
+      apiDown: 'API unavailable', apiTimeout: 'API timed out', apiToken: 'API rejected the token', apiStatus: 'API error {x}', apiBad: 'unexpected API response',
+      gogDown: 'GOG unavailable', gogLogin: 'not signed in to GOG', gogStatus: 'GOG error {x}', gogBad: 'unexpected GOG response', gogEmpty: 'GOG returned an empty list',
+      failed: 'unknown error',
+    },
+    ru: {
+      title: 'Библиотека семьи',
+      yes: 'Есть у {n}', partial: 'Частично есть у {n}: {x}',
+      no: 'Не найдено у {n} (данные: {d}). Бандлы и другие издания могут не распознаться',
+      noStale: 'Не найдено у {n}, но данные устарели ({d})',
+      unknown: 'Не проверено: {x}', noId: 'не удалось узнать ID игры', checking: 'Проверяю…', dataAge: ' (данные: {d})',
+      notConfigured: 'скрипт не настроен', notLoaded: 'список ещё не загружен',
+      notSent: 'у {n} список ещё не отправлен', stale: 'данные {n} устарели ({d})', incomplete: 'Метки неполные: {x}',
+      token: 'Токен', tokenSaved: 'сохранён, введите для замены', save: 'Сохранить', sync: 'Синхронизировать сейчас',
+      syncing: 'Синхронизирую…', done: 'Готово', partly: 'Не всё получилось, подробности выше',
+      needConfig: 'Сначала сохраните URL и токен', needHttps: 'Нужен адрес https://', needToken: 'Введите токен',
+      partnerInfo: 'У {n}: {c}, обновлено {d}.', ownInfo: 'Мой список: {c}, отправлен {d}.', ownNone: 'Мой список ещё не отправлен.', error: 'Ошибка: {x}.',
+      apiDown: 'API недоступен', apiTimeout: 'API не ответил вовремя', apiToken: 'API не принял токен', apiStatus: 'ошибка API {x}', apiBad: 'непонятный ответ API',
+      gogDown: 'GOG недоступен', gogLogin: 'вы не вошли в GOG', gogStatus: 'ошибка GOG {x}', gogBad: 'непонятный ответ GOG', gogEmpty: 'GOG вернул пустой список',
+      failed: 'неизвестная ошибка',
+    },
+    de: {
+      title: 'Familienbibliothek',
+      yes: '{n} besitzt das bereits', partial: '{n} besitzt einen Teil davon: {x}',
+      no: '{n}: nicht gefunden (Daten: {d}). Bundles und andere Editionen werden eventuell nicht erkannt',
+      noStale: '{n}: nicht gefunden, aber die Daten sind veraltet ({d})',
+      unknown: 'Nicht geprüft: {x}', noId: 'Spiel-ID konnte nicht ermittelt werden', checking: 'Wird geprüft…', dataAge: ' (Daten: {d})',
+      notConfigured: 'Skript ist nicht eingerichtet', notLoaded: 'Liste noch nicht geladen',
+      notSent: '{n}: Liste noch nicht gesendet', stale: '{n}: Daten sind veraltet ({d})', incomplete: 'Markierungen unvollständig. {x}',
+      token: 'Token', tokenSaved: 'gespeichert, zum Ersetzen eingeben', save: 'Speichern', sync: 'Jetzt synchronisieren',
+      syncing: 'Wird synchronisiert…', done: 'Fertig', partly: 'Etwas ist fehlgeschlagen, siehe oben',
+      needConfig: 'Zuerst URL und Token speichern', needHttps: 'Eine https://-Adresse ist erforderlich', needToken: 'Token eingeben',
+      partnerInfo: '{n}: {c}, aktualisiert {d}.', ownInfo: 'Meine Liste: {c}, gesendet {d}.', ownNone: 'Meine Liste wurde noch nicht gesendet.', error: 'Fehler: {x}.',
+      apiDown: 'API nicht erreichbar', apiTimeout: 'Zeitüberschreitung der API', apiToken: 'API hat das Token abgelehnt', apiStatus: 'API-Fehler {x}', apiBad: 'unerwartete API-Antwort',
+      gogDown: 'GOG nicht erreichbar', gogLogin: 'nicht bei GOG angemeldet', gogStatus: 'GOG-Fehler {x}', gogBad: 'unerwartete GOG-Antwort', gogEmpty: 'GOG hat eine leere Liste geliefert',
+      failed: 'unbekannter Fehler',
+    },
+    pl: {
+      title: 'Biblioteka rodzinna',
+      yes: '{n} już to ma', partial: '{n} ma część: {x}',
+      no: '{n}: nie znaleziono (dane: {d}). Pakiety i inne edycje mogą nie zostać rozpoznane',
+      noStale: '{n}: nie znaleziono, ale dane są nieaktualne ({d})',
+      unknown: 'Nie sprawdzono: {x}', noId: 'nie udało się ustalić ID gry', checking: 'Sprawdzanie…', dataAge: ' (dane: {d})',
+      notConfigured: 'skrypt nie jest skonfigurowany', notLoaded: 'lista nie została jeszcze wczytana',
+      notSent: '{n}: lista nie została jeszcze wysłana', stale: '{n}: dane są nieaktualne ({d})', incomplete: 'Oznaczenia niepełne. {x}',
+      token: 'Token', tokenSaved: 'zapisany, wpisz, aby zmienić', save: 'Zapisz', sync: 'Synchronizuj teraz',
+      syncing: 'Synchronizowanie…', done: 'Gotowe', partly: 'Coś się nie udało, szczegóły powyżej',
+      needConfig: 'Najpierw zapisz URL i token', needHttps: 'Wymagany jest adres https://', needToken: 'Wpisz token',
+      partnerInfo: '{n}: {c}, zaktualizowano {d}.', ownInfo: 'Moja lista: {c}, wysłano {d}.', ownNone: 'Moja lista nie została jeszcze wysłana.', error: 'Błąd: {x}.',
+      apiDown: 'API niedostępne', apiTimeout: 'API nie odpowiedziało na czas', apiToken: 'API odrzuciło token', apiStatus: 'błąd API {x}', apiBad: 'nieoczekiwana odpowiedź API',
+      gogDown: 'GOG niedostępny', gogLogin: 'brak zalogowania w GOG', gogStatus: 'błąd GOG {x}', gogBad: 'nieoczekiwana odpowiedź GOG', gogEmpty: 'GOG zwrócił pustą listę',
+      failed: 'nieznany błąd',
+    },
+    fr: {
+      title: 'Bibliothèque familiale',
+      yes: '{n} possède déjà ce titre', partial: '{n} en possède une partie : {x}',
+      no: '{n} : introuvable (données : {d}). Les packs et autres éditions peuvent ne pas être reconnus',
+      noStale: '{n} : introuvable, mais les données sont obsolètes ({d})',
+      unknown: 'Non vérifié : {x}', noId: 'ID du jeu introuvable', checking: 'Vérification…', dataAge: ' (données : {d})',
+      notConfigured: 'script non configuré', notLoaded: 'liste pas encore chargée',
+      notSent: '{n} : liste pas encore envoyée', stale: '{n} : données obsolètes ({d})', incomplete: 'Étiquettes incomplètes. {x}',
+      token: 'Jeton', tokenSaved: 'enregistré, saisir pour remplacer', save: 'Enregistrer', sync: 'Synchroniser',
+      syncing: 'Synchronisation…', done: 'Terminé', partly: 'Une erreur est survenue, voir ci-dessus',
+      needConfig: 'Enregistrez d’abord l’URL et le jeton', needHttps: 'Une adresse https:// est requise', needToken: 'Saisissez le jeton',
+      partnerInfo: '{n} : {c}, mise à jour {d}.', ownInfo: 'Ma liste : {c}, envoyée {d}.', ownNone: 'Ma liste n’a pas encore été envoyée.', error: 'Erreur : {x}.',
+      apiDown: 'API indisponible', apiTimeout: 'délai de l’API dépassé', apiToken: 'jeton refusé par l’API', apiStatus: 'erreur API {x}', apiBad: 'réponse inattendue de l’API',
+      gogDown: 'GOG indisponible', gogLogin: 'non connecté à GOG', gogStatus: 'erreur GOG {x}', gogBad: 'réponse inattendue de GOG', gogEmpty: 'GOG a renvoyé une liste vide',
+      failed: 'erreur inconnue',
+    },
+    es: {
+      title: 'Biblioteca familiar',
+      yes: '{n} ya lo tiene', partial: '{n} ya tiene una parte: {x}',
+      no: '{n}: no encontrado (datos: {d}). Puede que no se reconozcan packs ni otras ediciones',
+      noStale: '{n}: no encontrado, pero los datos están desactualizados ({d})',
+      unknown: 'Sin comprobar: {x}', noId: 'no se pudo obtener el ID del juego', checking: 'Comprobando…', dataAge: ' (datos: {d})',
+      notConfigured: 'el script no está configurado', notLoaded: 'la lista aún no se ha cargado',
+      notSent: '{n}: lista aún no enviada', stale: '{n}: datos desactualizados ({d})', incomplete: 'Etiquetas incompletas. {x}',
+      token: 'Token', tokenSaved: 'guardado, escribe para reemplazarlo', save: 'Guardar', sync: 'Sincronizar ahora',
+      syncing: 'Sincronizando…', done: 'Listo', partly: 'Algo ha fallado, consulta arriba',
+      needConfig: 'Primero guarda la URL y el token', needHttps: 'Se necesita una dirección https://', needToken: 'Introduce el token',
+      partnerInfo: '{n}: {c}, actualizado {d}.', ownInfo: 'Mi lista: {c}, enviada {d}.', ownNone: 'Mi lista aún no se ha enviado.', error: 'Error: {x}.',
+      apiDown: 'API no disponible', apiTimeout: 'la API no respondió a tiempo', apiToken: 'la API rechazó el token', apiStatus: 'error de la API {x}', apiBad: 'respuesta inesperada de la API',
+      gogDown: 'GOG no disponible', gogLogin: 'sin sesión iniciada en GOG', gogStatus: 'error de GOG {x}', gogBad: 'respuesta inesperada de GOG', gogEmpty: 'GOG devolvió una lista vacía',
+      failed: 'error desconocido',
+    },
+    zh: {
+      title: '家庭游戏库',
+      yes: '{n} 已拥有', partial: '{n} 已拥有部分内容：{x}',
+      no: '{n}：未找到（数据：{d}）。捆绑包和其他版本可能无法识别',
+      noStale: '{n}：未找到，但数据已过期（{d}）',
+      unknown: '未检查：{x}', noId: '无法获取游戏 ID', checking: '正在检查…', dataAge: '（数据：{d}）',
+      notConfigured: '脚本尚未设置', notLoaded: '列表尚未加载',
+      notSent: '{n}：列表尚未发送', stale: '{n}：数据已过期（{d}）', incomplete: '标记不完整：{x}',
+      token: '令牌', tokenSaved: '已保存，输入可替换', save: '保存', sync: '立即同步',
+      syncing: '正在同步…', done: '完成', partly: '部分操作失败，详见上方',
+      needConfig: '请先保存 URL 和令牌', needHttps: '需要 https:// 地址', needToken: '请输入令牌',
+      partnerInfo: '{n}：{c}，更新于{d}。', ownInfo: '我的列表：{c}，发送于{d}。', ownNone: '我的列表尚未发送。', error: '错误：{x}。',
+      apiDown: 'API 不可用', apiTimeout: 'API 响应超时', apiToken: 'API 拒绝了令牌', apiStatus: 'API 错误 {x}', apiBad: 'API 响应异常',
+      gogDown: 'GOG 不可用', gogLogin: '未登录 GOG', gogStatus: 'GOG 错误 {x}', gogBad: 'GOG 响应异常', gogEmpty: 'GOG 返回了空列表',
+      failed: '未知错误',
+    },
+  };
+  const siteLang = document.documentElement.lang.slice(0, 2).toLowerCase();
+  const LANG = Object.hasOwn(TEXTS, siteLang) ? siteLang : 'en';
+  const t = (key, values = {}) => TEXTS[LANG][key].replace(/\{(\w)\}/g, (_, name) => values[name] ?? '');
+
+  // The API name is "Name" or "Name|Russian genitive", e.g. "Anna|Анны".
+  function partnerName() {
+    const [base, genitive] = state.partner.name.split('|');
+    return LANG === 'ru' && genitive ? genitive : base;
+  }
+
+  // Errors are stored as "code" or "code detail", so they show in the current language.
+  function errorText(stored) {
+    const [code, detail] = stored.split(' ');
+    return Object.hasOwn(TEXTS.en, code) ? t(code, { x: detail }) : t('failed');
+  }
+
   // --- network ---
 
   function api(method, path, { headers = {}, body } = {}) {
@@ -55,16 +190,16 @@
         data: body,
         timeout: 30e3, // the Fly machine may need a cold start
         onload: resolve,
-        onerror: () => reject(new Error('API недоступен')),
-        ontimeout: () => reject(new Error('API не ответил вовремя')),
-        onabort: () => reject(new Error('запрос прерван')),
+        onerror: () => reject(new Error('apiDown')),
+        ontimeout: () => reject(new Error('apiTimeout')),
+        onabort: () => reject(new Error('apiDown')),
       });
       // Promise-returning managers also reject; the callbacks above already handle it.
-      request?.catch?.(() => reject(new Error('API недоступен')));
+      request?.catch?.(() => reject(new Error('apiDown')));
     });
   }
 
-  const apiError = (status) => new Error(status === 401 ? 'API не принял токен' : `ошибка API ${status}`);
+  const apiError = (status) => new Error(status === 401 ? 'apiToken' : `apiStatus ${status}`);
 
   function responseHeader(res, name) {
     const line = (res.responseHeaders ?? '').split(/\r?\n/).find((l) => l.toLowerCase().startsWith(`${name}:`));
@@ -85,7 +220,7 @@
         await save('partner', { ...cached, fetchedAt: now });
       } else if (res.status === 200) {
         const { name, ids, updatedAt } = JSON.parse(res.responseText);
-        if (typeof name !== 'string' || !Array.isArray(ids)) throw new Error('непонятный ответ API');
+        if (typeof name !== 'string' || !Array.isArray(ids)) throw new Error('apiBad');
         await save('partner', { name, ids, updatedAt, etag: responseHeader(res, 'etag'), fetchedAt: now });
       } else {
         throw apiError(res.status);
@@ -104,15 +239,15 @@
       cache: 'no-store',
       signal: AbortSignal.timeout(30e3),
     }).catch(() => {
-      throw new Error('GOG недоступен');
+      throw new Error('gogDown');
     });
-    if (res.status === 401 || res.status === 403 || res.redirected) throw new Error('вы не вошли в GOG');
-    if (!res.ok) throw new Error(`ошибка GOG ${res.status}`);
+    if (res.status === 401 || res.status === 403 || res.redirected) throw new Error('gogLogin');
+    if (!res.ok) throw new Error(`gogStatus ${res.status}`);
     const owned = (await res.json().catch(() => null))?.owned;
     if (!Array.isArray(owned) || !owned.every((id) => Number.isSafeInteger(id) && id > 0)) {
-      throw new Error('непонятный ответ GOG');
+      throw new Error('gogBad');
     }
-    if (!owned.length) throw new Error('GOG вернул пустой список');
+    if (!owned.length) throw new Error('gogEmpty');
     return owned;
   }
 
@@ -198,11 +333,12 @@
   // Checkout rows only link to the game page, so read the ID and editions from its HTML.
   // One request per game, ever: the result is stored in `products`.
   const lookups = new Map(); // slug -> 'pending' | 'done', one attempt per page load
-  async function lookUp(slug) {
+  async function lookUp(slug, href) {
     if (lookups.has(slug) || state.products[slug]?.editions) return;
     lookups.set(slug, 'pending');
     try {
-      const res = await fetch(`https://www.gog.com/en/game/${slug}`, { signal: AbortSignal.timeout(30e3) });
+      // Keep the link's own language prefix: another one could change the site language cookie.
+      const res = await fetch(new URL(new URL(href, location.origin).pathname, location.origin), { signal: AbortSignal.timeout(30e3) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
       const id = toId(doc.querySelector('[card-product]')?.getAttribute('card-product'));
@@ -217,32 +353,34 @@
 
   // --- verdicts ---
 
+  const relative = new Intl.RelativeTimeFormat(LANG, { numeric: 'auto' });
   const age = (iso) => {
     const hours = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / HOUR));
-    return hours < 1 ? 'только что' : hours < 48 ? `${hours} ч назад` : `${Math.floor(hours / 24)} дн. назад`;
+    if (hours < 1) return relative.format(0, 'second'); // "now"
+    return hours < 48 ? relative.format(-hours, 'hour') : relative.format(-Math.floor(hours / 24), 'day');
   };
   const isStale = () => Date.now() - Date.parse(state.partner.updatedAt) > STALE_AFTER;
 
   // Why the partner list can't be trusted, or null.
   function dataProblem() {
-    if (!state.config) return 'скрипт не настроен';
-    if (!state.partner) return state.partnerTry.error ?? 'список ещё не загружен';
-    if (!state.partner.updatedAt) return `у ${state.partner.name} список ещё не отправлен`;
-    if (isStale()) return `данные ${state.partner.name} устарели: ${age(state.partner.updatedAt)}`;
+    if (!state.config) return t('notConfigured');
+    if (!state.partner) return state.partnerTry.error ? errorText(state.partnerTry.error) : t('notLoaded');
+    if (!state.partner.updatedAt) return t('notSent', { n: partnerName() });
+    if (isStale()) return t('stale', { n: partnerName(), d: age(state.partner.updatedAt) });
     return null;
   }
 
   // kind: yes | partial | no | unknown
   function verdict(id, editions = []) {
     const { partner } = state;
-    if (!partner?.updatedAt) return { kind: 'unknown', text: `Не проверено: ${dataProblem()}` };
-    const old = isStale() ? ` (данные ${age(partner.updatedAt)})` : '';
-    if (!id) return { kind: 'unknown', text: 'Не проверено: не удалось узнать ID игры' };
-    if (partnerIds.has(id)) return { kind: 'yes', text: `Есть у ${partner.name}${old}` };
+    if (!partner?.updatedAt) return { kind: 'unknown', text: t('unknown', { x: dataProblem() }) };
+    if (!id) return { kind: 'unknown', text: t('unknown', { x: t('noId') }) };
+    const values = { n: partnerName(), d: age(partner.updatedAt) };
+    const suffix = isStale() ? t('dataAge', values) : '';
+    if (partnerIds.has(id)) return { kind: 'yes', text: t('yes', values) + suffix };
     const other = editions.filter(([editionId]) => partnerIds.has(editionId)).map(([, name]) => name);
-    if (other.length) return { kind: 'partial', text: `Частично есть у ${partner.name}: ${other.join(', ')}${old}` };
-    if (old) return { kind: 'unknown', text: `Не найдено у ${partner.name}, но данные устарели: ${age(partner.updatedAt)}` };
-    return { kind: 'no', text: `Не найдено у ${partner.name} (данные: ${age(partner.updatedAt)}). Бандлы и другие издания могут не распознаться` };
+    if (other.length) return { kind: 'partial', text: t('partial', { ...values, x: other.join(', ') }) + suffix };
+    return isStale() ? { kind: 'unknown', text: t('noStale', values) } : { kind: 'no', text: t('no', values) };
   }
 
   // --- rendering ---
@@ -306,13 +444,14 @@
 
   function renderCheckout() {
     for (const row of document.querySelectorAll('[data-testid="cart-section-product-item"]')) {
-      const slug = slugOf(hrefIn(row));
+      const href = hrefIn(row);
+      const slug = slugOf(href);
       if (!slug) continue;
       const product = state.products[slug];
-      if (state.partner?.updatedAt) lookUp(slug);
+      if (state.partner?.updatedAt) lookUp(slug, href);
       const result =
         lookups.get(slug) === 'pending'
-          ? { kind: 'no', text: 'Проверяю…' }
+          ? { kind: 'no', text: t('checking') }
           : verdict(product?.id, product?.editions);
       const main = row.querySelector('.product-item__wrapper');
       badge(main?.parentElement ?? row, main?.nextSibling ?? null, result);
@@ -321,7 +460,7 @@
 
   // --- settings: an item in GOG's own menu that expands in place ---
 
-  const LABEL = 'Библиотека семьи';
+  const LABEL = t('title');
   const ICON = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
     <circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg>`;
   const ui = {};
@@ -363,11 +502,11 @@
         <p class="partner"></p>
         <p class="own"></p>
         <label>URL API<input name="url" type="url" inputmode="url" autocapitalize="off" placeholder="https://….fly.dev" required></label>
-        <label>Токен<input name="token" type="password" autocapitalize="off" autocomplete="off"></label>
+        <label>${t('token')}<input name="token" type="password" autocapitalize="off" autocomplete="off"></label>
         <p class="message" role="status"></p>
         <div class="row">
-          <button type="submit">Сохранить</button>
-          <button type="button" class="sync">Синхронизировать сейчас</button>
+          <button type="submit">${t('save')}</button>
+          <button type="button" class="sync">${t('sync')}</button>
         </div>
       </form>`;
     for (const name of ['panel', 'partner', 'own', 'message', 'sync']) ui[name] = root.querySelector(`.${name}`);
@@ -379,16 +518,16 @@
       if (!shown) return;
       url.value = state.config?.url ?? '';
       token.value = '';
-      token.placeholder = state.config ? 'сохранён, введите для замены' : '';
+      token.placeholder = state.config ? t('tokenSaved') : '';
       ui.message.textContent = '';
       ui.host.scrollIntoView({ block: 'nearest' });
     };
     const syncAll = async () => {
       ui.sync.disabled = true;
-      ui.message.textContent = 'Синхронизирую…';
+      ui.message.textContent = t('syncing');
       await Promise.all([syncOwn(true), refreshPartner(true)]);
       ui.sync.disabled = false;
-      ui.message.textContent = state.syncTry.error || state.partnerTry.error ? 'Не всё получилось, подробности выше' : 'Готово';
+      ui.message.textContent = state.syncTry.error || state.partnerTry.error ? t('partly') : t('done');
     };
 
     ui.entry.addEventListener('click', () => open(ui.host.hidden));
@@ -402,7 +541,7 @@
     for (const el of [ui.entry, ui.host]) el.addEventListener('click', (e) => e.stopPropagation());
     ui.sync.addEventListener('click', () => {
       if (state.config) return syncAll();
-      ui.message.textContent = 'Сначала сохраните URL и токен';
+      ui.message.textContent = t('needConfig');
     });
     ui.panel.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -411,15 +550,15 @@
       try {
         nextUrl = new URL(url.value.trim());
       } catch {}
-      if (nextUrl?.protocol !== 'https:') return void (ui.message.textContent = 'Нужен адрес https://');
-      if (!nextToken) return void (ui.message.textContent = 'Введите токен');
+      if (nextUrl?.protocol !== 'https:') return void (ui.message.textContent = t('needHttps'));
+      if (!nextToken) return void (ui.message.textContent = t('needToken'));
       if (nextUrl.origin !== state.config?.url || nextToken !== state.config?.token) {
         // Another account or server: cached data no longer applies.
         for (const key of ['partner', 'partnerTry', 'syncTry']) await save(key, structuredClone(DEFAULTS[key]));
       }
       await save('config', { url: nextUrl.origin, token: nextToken });
       token.value = '';
-      token.placeholder = 'сохранён, введите для замены';
+      token.placeholder = t('tokenSaved');
       await syncAll();
     });
   }
@@ -502,17 +641,20 @@
 
     // The catalog marks only hits, so say when their absence means nothing.
     const grid = document.querySelector('[selenium-id="paginatedProductsGrid"]');
-    if (grid && problem) badge(grid.parentElement, grid, { kind: 'unknown', text: `Метки неполные: ${problem}` }, true);
+    if (grid && problem) badge(grid.parentElement, grid, { kind: 'unknown', text: t('incomplete', { x: problem }) }, true);
     else if (grid) unbadge(grid.parentElement);
 
-    setText(ui.partner, [
-      partner?.updatedAt ? `У ${partner.name}: ${partner.ids.length} шт., обновлено ${age(partner.updatedAt)}.` : `${problem[0].toUpperCase()}${problem.slice(1)}.`,
-      partnerTry.error && `Ошибка обновления: ${partnerTry.error}.`,
-    ].filter(Boolean).join(' '));
-    setText(ui.own, [
-      syncTry.okAt ? `Мой список: ${syncTry.count} шт., отправлен ${age(new Date(syncTry.okAt).toISOString())}.` : 'Мой список ещё не отправлен.',
-      syncTry.error && `Ошибка: ${syncTry.error}.`,
-    ].filter(Boolean).join(' '));
+    const withError = (text, error) => (error ? `${text} ${t('error', { x: errorText(error) })}` : text);
+    setText(ui.partner, withError(
+      partner?.updatedAt
+        ? t('partnerInfo', { n: partnerName(), c: partner.ids.length, d: age(partner.updatedAt) })
+        : `${problem[0].toUpperCase()}${problem.slice(1)}.`,
+      partnerTry.error,
+    ));
+    setText(ui.own, withError(
+      syncTry.okAt ? t('ownInfo', { c: syncTry.count, d: age(new Date(syncTry.okAt).toISOString()) }) : t('ownNone'),
+      syncTry.error,
+    ));
   }
 
   function render() {
