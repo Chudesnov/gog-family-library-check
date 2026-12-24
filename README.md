@@ -7,13 +7,13 @@
 
 ## Установка скрипта
 
-**Tampermonkey / Violentmonkey.** Откройте raw-версию `userscript/gog-family-library-check.user.js` и подтвердите установку.
+**Tampermonkey / Violentmonkey.** Откройте [скрипт](https://raw.githubusercontent.com/Chudesnov/gog-family-library-check/main/userscript/gog-family-library-check.user.js) и подтвердите установку.
 
 **iPhone / iPad (iOS 15.1+).**
 
 1. Установите [Userscripts](https://apps.apple.com/app/userscripts/id1463298887) и один раз откройте приложение.
 2. Настройки → Safari → Расширения → Userscripts: включите и разрешите доступ для `gog.com` и `fly.dev` (или для всех сайтов).
-3. Откройте raw-версию скрипта в Safari, затем меню расширений → Userscripts → установить.
+3. Откройте [скрипт](https://raw.githubusercontent.com/Chudesnov/gog-family-library-check/main/userscript/gog-family-library-check.user.js) в Safari, затем меню расширений → Userscripts → установить.
 4. Обновление: повторите шаг 3.
 
 **Настройка.** Войдите на www.gog.com, откройте меню аккаунта (на телефоне — бургер → ваш профиль), выберите «Библиотека семьи», введите URL API и свой токен, нажмите «Сохранить». Они хранятся только в хранилище менеджера скриптов.
