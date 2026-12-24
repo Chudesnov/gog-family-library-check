@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GOG Family Library Check
 // @namespace    gog-family-library-check
-// @version      0.1.0
+// @version      1.0.0
 // @description  Показывает на GOG, какие игры уже есть у второго члена семьи
 // @match        https://www.gog.com/*
 // @run-at       document-end
@@ -96,10 +96,24 @@
     render();
   }
 
-  // Must resolve to a non-empty array of numeric IDs or throw; nothing is uploaded on throw.
+  // Resolves to a non-empty array of numeric IDs or throws; nothing is uploaded on throw.
+  // Same origin, so the page's own login cookies apply (Safari may not share them with extensions).
   async function fetchOwnIds() {
-    // TODO: implement once the real response of /user/data/games is confirmed.
-    throw new Error('чтение своей библиотеки ещё не включено');
+    const res = await fetch('https://www.gog.com/user/data/games', {
+      credentials: 'include',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(30e3),
+    }).catch(() => {
+      throw new Error('GOG недоступен');
+    });
+    if (res.status === 401 || res.status === 403 || res.redirected) throw new Error('вы не вошли в GOG');
+    if (!res.ok) throw new Error(`ошибка GOG ${res.status}`);
+    const owned = (await res.json().catch(() => null))?.owned;
+    if (!Array.isArray(owned) || !owned.every((id) => Number.isSafeInteger(id) && id > 0)) {
+      throw new Error('непонятный ответ GOG');
+    }
+    if (!owned.length) throw new Error('GOG вернул пустой список');
+    return owned;
   }
 
   async function syncOwn(force = false) {
@@ -146,24 +160,25 @@
 
   // The page's inline script holds `cardProduct: {...json...}`. Read it as text:
   // page globals are not reachable from the content scope in Safari.
-  let editionsCache = { id: null, editions: [] };
-  function pageEditions(id) {
-    if (editionsCache.id === id) return editionsCache.editions;
-    for (const script of document.querySelectorAll('script:not([src])')) {
+  function readEditions(doc, id) {
+    for (const script of doc.querySelectorAll('script:not([src])')) {
       const text = script.textContent;
       const at = text.indexOf('cardProduct: {');
       if (at < 0) continue;
       try {
         const product = JSON.parse(cutObject(text, at + 'cardProduct: '.length));
         if (Number(product.id) !== id) continue;
-        const editions = (product.editions ?? []).map((e) => [Number(e.id), String(e.name)]);
-        editionsCache = { id, editions };
-        return editions;
+        return (product.editions ?? []).map((e) => [Number(e.id), String(e.name)]);
       } catch {
         // Layout changed: fall back to exact ID matching.
       }
     }
     return [];
+  }
+  let editionsCache = { id: null, editions: [] };
+  function pageEditions(id) {
+    if (editionsCache.id !== id) editionsCache = { id, editions: readEditions(document, id) };
+    return editionsCache.editions;
   }
   function cutObject(text, start) {
     let depth = 0;
@@ -178,6 +193,26 @@
       else if (c === '}' && --depth === 0) return text.slice(start, i + 1);
     }
     throw new Error('unbalanced');
+  }
+
+  // Checkout rows only link to the game page, so read the ID and editions from its HTML.
+  // One request per game, ever: the result is stored in `products`.
+  const lookups = new Map(); // slug -> 'pending' | 'done', one attempt per page load
+  async function lookUp(slug) {
+    if (lookups.has(slug) || state.products[slug]?.editions) return;
+    lookups.set(slug, 'pending');
+    try {
+      const res = await fetch(`https://www.gog.com/en/game/${slug}`, { signal: AbortSignal.timeout(30e3) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      const id = toId(doc.querySelector('[card-product]')?.getAttribute('card-product'));
+      if (!id) throw new Error('no product ID');
+      learn(slug, id, readEditions(doc, id));
+    } catch (err) {
+      console.warn('[gog-family-library-check] lookup', err);
+    }
+    lookups.set(slug, 'done');
+    render();
   }
 
   // --- verdicts ---
@@ -202,7 +237,7 @@
     const { partner } = state;
     if (!partner?.updatedAt) return { kind: 'unknown', text: `Не проверено: ${dataProblem()}` };
     const old = isStale() ? ` (данные ${age(partner.updatedAt)})` : '';
-    if (!id) return { kind: 'unknown', text: 'Не проверено: откройте страницу игры, чтобы узнать её ID' };
+    if (!id) return { kind: 'unknown', text: 'Не проверено: не удалось узнать ID игры' };
     if (partnerIds.has(id)) return { kind: 'yes', text: `Есть у ${partner.name}${old}` };
     const other = editions.filter(([editionId]) => partnerIds.has(editionId)).map(([, name]) => name);
     if (other.length) return { kind: 'partial', text: `Частично есть у ${partner.name}: ${other.join(', ')}${old}` };
@@ -274,8 +309,13 @@
       const slug = slugOf(hrefIn(row));
       if (!slug) continue;
       const product = state.products[slug];
+      if (state.partner?.updatedAt) lookUp(slug);
+      const result =
+        lookups.get(slug) === 'pending'
+          ? { kind: 'no', text: 'Проверяю…' }
+          : verdict(product?.id, product?.editions);
       const main = row.querySelector('.product-item__wrapper');
-      badge(main?.parentElement ?? row, main?.nextSibling ?? null, verdict(product?.id, product?.editions));
+      badge(main?.parentElement ?? row, main?.nextSibling ?? null, result);
     }
   }
 
