@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GOG Family Library Check
 // @namespace    gog-family-library-check
-// @version      1.3.0
+// @version      1.4.0
 // @description  Shows on GOG which games the other family member already owns
 // @description:ru  Показывает на GOG, какие игры уже есть у второго члена семьи
 // @match        https://www.gog.com/*
@@ -437,27 +437,62 @@
 
   // --- rendering ---
 
-  const COLORS = { yes: '#1c7c3c', partial: '#b45309', no: '#5d5d5d', unknown: '#b91c1c' };
+  // Hits look like GOG's own "in library" mark in the same place; everything else is a quiet note.
+  const CHECK = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"
+    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M3 8.5 6.5 12 13 4.5"/></svg>`;
+  const PEOPLE = (size) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="display:block">
+    <circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg>`;
+  const LOOKS = {
+    note: { css: 'display:block;margin:8px 0;font-size:12px;font-weight:400;line-height:1.4;text-align:left;text-transform:none;white-space:normal;overflow-wrap:anywhere;opacity:.8;' },
+    // Classes and colours below are GOG's. The game page chip is darker than theirs (#8f8f8f) to stay readable.
+    game: {
+      className: 'owned-status',
+      icon: '<svg class="ic-svg owned-status__icon" aria-hidden="true"><use href="#owned"></use></svg>',
+      css: 'box-sizing:border-box;flex:none;max-width:100%;align-items:center;color:#404040;line-height:1.2;',
+    },
+    tile: {
+      css: `display:block;box-sizing:border-box;width:fit-content;max-width:100%;margin:0 0 4px;padding:3px 5px;border-radius:3px;
+        border:1px solid var(--c-inlibrary-border,rgba(64,64,64,.15));background:var(--c-inlibrary-body,#ededed);color:var(--c-inlibrary-content,#404040);
+        font-size:10px;font-weight:700;line-height:1.2;text-transform:uppercase;white-space:normal;overflow-wrap:anywhere;`,
+    },
+    miniCart: { className: 'menu-v3__cart-row-status', icon: CHECK, css: 'display:flex;padding:0 8px 8px;font-size:12px;' },
+    miniCartNote: { className: 'menu-v3__cart-row-status', css: 'display:flex;padding:0 8px 8px;font-size:12px;line-height:1.3;' },
+    checkout: {
+      css: `display:block;box-sizing:border-box;width:fit-content;max-width:100%;margin:8px 0;padding:4px 8px;border-radius:3px;
+        border:1px solid var(--tan-200,#d5d2c8);background:var(--tan-100,#edebe4);color:var(--tan-1000,#403d33);
+        font-size:12px;line-height:1.3;text-transform:uppercase;overflow-wrap:anywhere;`,
+    },
+    wishlist: { iconOnly: true, icon: PEOPLE(16), css: 'display:inline-block;vertical-align:middle;margin-right:5px;' },
+  };
+  const isHit = ({ kind }) => kind === 'yes' || kind === 'partial';
 
-  function badge(parent, before, { kind, text }, compact = false) {
+  function badge(parent, before, { kind, text }, look) {
+    const { className = '', css, icon = '', iconOnly } = LOOKS[look];
     let el = parent.querySelector(`:scope > [${MARK}]`);
     if (!el) {
       el = document.createElement('span');
       el.setAttribute(MARK, '');
     }
-    const css = `display:block;box-sizing:border-box;width:fit-content;max-width:100%;border-radius:4px;
-      background:${COLORS[kind]};color:#fff;font:600 ${compact ? 11 : 14}px/1.3 system-ui,sans-serif;
-      padding:${compact ? '3px 6px' : '6px 10px'};margin:${compact ? '4px 0' : '8px 0'};
-      white-space:normal;overflow-wrap:anywhere;text-align:left;text-transform:none;letter-spacing:normal;`;
-    const key = `${kind}|${text}`;
+    const key = `${kind}|${look}|${text}`;
     if (el.getAttribute(MARK) !== key) {
       el.setAttribute(MARK, key);
+      el.className = className;
       el.style.cssText = css;
-      el.textContent = text;
+      el.innerHTML = icon;
+      if (iconOnly) {
+        el.title = text;
+        el.setAttribute('role', 'img');
+        el.setAttribute('aria-label', text);
+        if (kind === 'partial') el.style.opacity = '.5';
+      } else {
+        const label = document.createElement('span');
+        label.textContent = text;
+        el.append(label);
+      }
     }
     if (el.parentElement !== parent) parent.insertBefore(el, before);
   }
-  const unbadge = (parent) => parent.querySelector(`:scope > [${MARK}]`)?.remove();
+  const unbadge = (parent) => parent?.querySelector(`:scope > [${MARK}]`)?.remove();
 
   function renderGamePage() {
     const root = document.querySelector('[card-product]');
@@ -466,8 +501,18 @@
     const editions = pageEditions(id);
     learn(slugOf(location.pathname), id, editions);
     const buttons = root.querySelector(`[main-button-decider="${id}"]`);
-    const parent = buttons?.parentElement ?? root.querySelector('.product-actions');
-    if (parent) badge(parent, buttons ?? parent.firstChild, verdict(id, editions));
+    const actions = buttons?.parentElement ?? root.querySelector('.product-actions');
+    const native = root.querySelector(`.owned-status:not([${MARK}])`);
+    const result = verdict(id, editions);
+    if (native && isHit(result)) {
+      badge(native.parentElement, native.nextSibling, result, 'game');
+      native.parentElement.style.flexWrap = 'wrap'; // or a narrow screen squeezes the rating
+      native.parentElement.style.rowGap = '8px';
+      unbadge(actions);
+    } else {
+      unbadge(native?.parentElement);
+      if (actions) badge(actions, buttons ?? actions.firstChild, result, isHit(result) ? 'tile' : 'note');
+    }
   }
 
   function renderTiles() {
@@ -478,7 +523,21 @@
       const parent = tile.querySelector('.product-tile__info') ?? tile;
       const result = verdict(id, state.products[slug]?.editions);
       // Only hits here; renderUi() says when the data is not usable at all.
-      if (id && (result.kind === 'yes' || result.kind === 'partial')) badge(parent, parent.firstChild, result, true);
+      if (id && isHit(result)) badge(parent, parent.firstChild, result, 'tile');
+      else unbadge(parent);
+    }
+  }
+
+  // Wishlist and other account lists: an icon in front of the title.
+  function renderRows() {
+    for (const row of document.querySelectorAll('.product-row[gog-product]')) {
+      const id = toId(row.getAttribute('gog-product'));
+      const slug = slugOf(hrefIn(row));
+      learn(slug, id);
+      const parent = row.querySelector('.product-title') ?? row.querySelector('.product-row__title');
+      if (!parent) continue;
+      const result = verdict(id, state.products[slug]?.editions);
+      if (id && isHit(result)) badge(parent, parent.firstChild, result, 'wishlist');
       else unbadge(parent);
     }
   }
@@ -488,9 +547,9 @@
       const id = toId(item.getAttribute('menu-product'));
       const slug = slugOf(hrefIn(item));
       learn(slug, id);
-      if (id && item.getAttribute('ng-repeat')?.includes('cart.products')) {
-        badge(item, null, verdict(id, state.products[slug]?.editions), true);
-      }
+      if (!id || !item.getAttribute('ng-repeat')?.includes('cart.products')) continue;
+      const result = verdict(id, state.products[slug]?.editions);
+      badge(item, null, result, isHit(result) ? 'miniCart' : 'miniCartNote');
     }
   }
 
@@ -506,15 +565,13 @@
           ? { kind: 'no', text: t('checking') }
           : verdict(product?.id, product?.editions);
       const main = row.querySelector('.product-item__wrapper');
-      badge(main?.parentElement ?? row, main?.nextSibling ?? null, result);
+      badge(main?.parentElement ?? row, main?.nextSibling ?? null, result, isHit(result) ? 'checkout' : 'note');
     }
   }
 
   // --- settings: an item in GOG's own menu that expands in place ---
 
   const LABEL = t('title');
-  const ICON = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-    <circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg>`;
   const ui = {};
 
   function buildUi() {
@@ -526,8 +583,8 @@
     ui.row = document.createElement('li');
     ui.dot = document.createElement('span');
     ui.dot.setAttribute(MARK, 'dot');
-    ui.dot.style.cssText = `position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;
-      background:${COLORS.unknown};box-shadow:0 0 0 2px #212121;pointer-events:none;`;
+    ui.dot.style.cssText = `position:absolute;top:0;right:0;transform:translate(40%,-40%);width:8px;height:8px;border-radius:50%;
+      background:#b91c1c;box-shadow:0 0 0 2px #212121;pointer-events:none;`;
 
     ui.host = document.createElement('div');
     ui.host.setAttribute(MARK, 'ui');
@@ -536,15 +593,15 @@
     root.innerHTML = `
       <style>
         * { box-sizing: border-box; }
-        form { padding: 4px 24px 20px; font: 14px/1.4 system-ui, sans-serif; text-align: left;
+        form { padding: 4px 16px 16px; font-size: 14px; line-height: 1.4; text-align: left;
           text-transform: none; letter-spacing: normal; white-space: normal; }
         p { margin: 0 0 8px; overflow-wrap: anywhere; }
         label { display: block; margin: 0 0 8px; }
         input, button { min-height: 44px; border: 1px solid currentColor; border-radius: 4px; color: inherit; background: transparent; }
         input { display: block; width: 100%; margin-top: 4px; padding: 8px;
-          font: 16px system-ui, sans-serif; } /* under 16px iOS zooms the page */
+          font: inherit; font-size: 16px; } /* under 16px iOS zooms the page */
         input::placeholder { color: inherit; opacity: .7; }
-        button { flex: 1 1 auto; padding: 8px 12px; font: 600 14px/1.2 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+        button { flex: 1 1 auto; padding: 8px 12px; font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation; }
         button[type=submit] { background: #7b237f; border-color: #7b237f; color: #fff; }
         button:disabled { opacity: .6; }
         button:focus-visible, input:focus-visible { outline: 3px solid #1b63ff; outline-offset: 1px; }
@@ -621,35 +678,27 @@
 
   const isVisible = (el) => Boolean(el?.getClientRects().length);
   function findSpot() {
-    const burger = document.querySelector('[gog-menu-v3-dropdown-trigger="mobile-nav"]');
-    const shortcuts = document.querySelector('.menu-v3__mobile-nav-shortcuts');
-    if (shortcuts && isVisible(burger)) return { kind: 'mobile', trigger: burger, parent: shortcuts };
-    const avatar = document.querySelector('.menu-v3__button--avatar');
-    const settings = document.querySelector('.menu-v3__user-list [data-header-item="orders_settings"]')?.closest('li');
-    if (settings && isVisible(avatar)) return { kind: 'desktop', trigger: avatar, parent: settings.parentElement, after: settings };
-    return { kind: 'float', parent: document.body }; // no such menu, e.g. logged out on desktop
+    // The account menu is one and the same list on mobile and desktop.
+    const after = document.querySelector('.menu-v3__user-list [data-header-item="orders_settings"]')?.closest('li');
+    if (!after) return { kind: 'float' }; // no such menu
+    const triggers = ['.menu-v3__button--avatar', '[gog-menu-v3-dropdown-trigger="mobile-nav"]'];
+    return { kind: 'menu', after, trigger: triggers.map((s) => document.querySelector(s)).find(isVisible) };
   }
 
   const STYLES = {
-    mobile: {
-      className: 'menu-v3__button menu-v3__button--sub-nav',
-      html: `<span class="menu-v3__button-icon">${ICON}</span><span class="menu-v3__button-label" data-label="${LABEL}">${LABEL}</span>`,
-      entry: '',
-      host: 'width:100%;flex-shrink:0;',
-    },
-    desktop: {
+    menu: {
       className: 'menu-v3__dropdown-item',
       html: `<span class="menu-v3__dropdown-item-label">${LABEL}</span>`,
       entry: 'width:100%;text-align:left;',
-      host: 'max-width:340px;',
+      host: '',
     },
     float: {
       className: '',
-      html: ICON,
+      html: PEOPLE(22),
       entry: `position:fixed;z-index:2147483000;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));
         display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#7b237f;color:#fff;cursor:pointer;`,
       host: `position:fixed;z-index:2147483000;right:12px;bottom:68px;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 84px);
-        overflow:auto;padding-top:16px;border-radius:8px;background:#fff;color:#212121;box-shadow:0 4px 24px #0008;`,
+        overflow:auto;padding-top:16px;font-family:system-ui,sans-serif;border-radius:8px;background:#fff;color:#212121;box-shadow:0 4px 24px #0008;`,
     },
   };
 
@@ -663,26 +712,24 @@
       ui.entry.style.cssText = style.entry;
       ui.entry.setAttribute('aria-label', LABEL);
       ui.host.style.cssText = style.host;
-      (spot.kind === 'desktop' ? ui.row : spot.parent).append(ui.entry, ui.host);
+      if (spot.kind === 'menu') ui.row.append(ui.entry, ui.host);
+      else ui.row.remove();
     }
-    if (spot.kind === 'desktop') {
-      if (ui.row.parentElement !== spot.parent) spot.after.after(ui.row);
-    } else {
-      ui.row.remove();
-      if (ui.entry.parentElement !== spot.parent) spot.parent.append(ui.entry, ui.host);
+    if (spot.kind === 'float') {
+      if (ui.entry.parentElement !== document.body) document.body.append(ui.entry, ui.host);
+      return spot;
     }
-    if (spot.kind !== 'float') {
-      // Follow the menu theme: take the colour of a neighbouring item.
-      const neighbour = spot.parent.querySelector(`a [class$="-label"], a`);
-      const color = neighbour && getComputedStyle(neighbour).color;
-      if (color && ui.host.style.color !== color) ui.host.style.color = color;
-    }
+    if (ui.row.parentElement !== spot.after.parentElement) spot.after.after(ui.row);
+    // Follow the menu theme: take the colour of a neighbouring item.
+    const { color } = getComputedStyle(spot.after.firstElementChild);
+    if (ui.host.style.color !== color) ui.host.style.color = color;
     return spot;
   }
 
   function renderUi() {
     if (!ui.host) buildUi();
-    const { trigger = ui.entry } = placeUi();
+    const spot = placeUi();
+    const trigger = spot.trigger ?? ui.entry;
     const { partner, partnerTry, syncTry } = state;
     const problem = dataProblem();
 
@@ -691,10 +738,11 @@
       trigger.append(ui.dot);
     } else if (!problem) ui.dot.remove();
 
-    // The catalog marks only hits, so say when their absence means nothing.
-    const grid = document.querySelector('[selenium-id="paginatedProductsGrid"]');
-    if (grid && problem) badge(grid.parentElement, grid, { kind: 'unknown', text: t('incomplete', { x: problem }) }, true);
-    else if (grid) unbadge(grid.parentElement);
+    // Lists mark only hits, so say when their absence means nothing.
+    const row = document.querySelector('.product-row[gog-product]');
+    const list = document.querySelector('[selenium-id="paginatedProductsGrid"]') ?? row?.closest('.list') ?? row?.parentElement;
+    if (list && problem) badge(list.parentElement, list, { kind: 'unknown', text: t('incomplete', { x: problem }) }, 'note');
+    else if (list) unbadge(list.parentElement);
 
     const withError = (text, error) => (error ? `${text} ${t('error', { x: errorText(error) })}` : text);
     setText(ui.partner, withError(
@@ -711,7 +759,7 @@
 
   function render() {
     // Menu and tiles first: they teach the slug -> ID map the checkout needs.
-    for (const step of [renderMenu, renderTiles, renderGamePage, renderCheckout, renderUi]) {
+    for (const step of [renderMenu, renderTiles, renderRows, renderGamePage, renderCheckout, renderUi]) {
       try {
         step();
       } catch (err) {
@@ -737,7 +785,7 @@
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['card-product', 'data-product-id', 'menu-product', 'href', 'data-theme'],
+    attributeFilter: ['card-product', 'data-product-id', 'gog-product', 'menu-product', 'href', 'data-theme'],
   });
   addEventListener('resize', renderUi); // the menu differs between mobile and desktop widths
 
