@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GOG Family Library Check
 // @namespace    gog-family-library-check
-// @version      1.0.0
+// @version      1.1.0
 // @description  Показывает на GOG, какие игры уже есть у второго члена семьи
 // @match        https://www.gog.com/*
 // @run-at       document-end
@@ -287,7 +287,7 @@
       learn(slug, id);
       const parent = tile.querySelector('.product-tile__info') ?? tile;
       const result = verdict(id, state.products[slug]?.editions);
-      // Only hits here; the floating button shows whether the data is usable at all.
+      // Only hits here; renderUi() says when the data is not usable at all.
       if (id && (result.kind === 'yes' || result.kind === 'partial')) badge(parent, parent.firstChild, result, true);
       else unbadge(parent);
     }
@@ -319,68 +319,69 @@
     }
   }
 
-  // --- floating button and settings panel (menu commands don't exist in Safari) ---
+  // --- settings: an item in GOG's own menu that expands in place ---
 
+  const LABEL = 'Библиотека семьи';
+  const ICON = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+    <circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg>`;
   const ui = {};
+
   function buildUi() {
+    // Light DOM, so GOG's own classes style it like the neighbouring items.
+    ui.entry = document.createElement('button');
+    ui.entry.type = 'button';
+    ui.entry.setAttribute(MARK, 'entry');
+    ui.entry.setAttribute('aria-expanded', 'false');
+    ui.row = document.createElement('li');
+    ui.dot = document.createElement('span');
+    ui.dot.setAttribute(MARK, 'dot');
+    ui.dot.style.cssText = `position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;
+      background:${COLORS.unknown};box-shadow:0 0 0 2px #212121;pointer-events:none;`;
+
     ui.host = document.createElement('div');
     ui.host.setAttribute(MARK, 'ui');
+    ui.host.hidden = true;
     const root = ui.host.attachShadow({ mode: 'closed' });
     root.innerHTML = `
       <style>
-        :host { all: initial; }
         * { box-sizing: border-box; }
-        [hidden] { display: none !important; }
-        .wrap { position: fixed; z-index: 2147483000; color: #212121; font: 14px/1.4 system-ui, sans-serif;
-          left: calc(12px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); }
-        button { font: 600 14px/1.2 system-ui, sans-serif; min-height: 44px; padding: 8px 12px; border: 0;
-          border-radius: 8px; background: #7b237f; color: #fff; cursor: pointer; touch-action: manipulation; }
-        button.secondary { background: #e4e4e4; color: #2e2e2e; }
-        button:focus-visible, input:focus-visible { outline: 3px solid #1b63ff; outline-offset: 1px; }
-        /* Right edge, mid-height: clear of GOG's bottom bars and of our left-aligned badges. */
-        .toggle { position: fixed; right: env(safe-area-inset-right); top: 40%; max-width: 132px; font-size: 12px;
-          text-align: left; border-radius: 8px 0 0 8px; box-shadow: 0 2px 8px #0006; opacity: .92; }
-        .toggle.bad { background: #b91c1c; }
-        .panel { width: min(340px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);
-          overflow: auto; padding: 16px; border-radius: 12px; background: #fff; box-shadow: 0 4px 24px #0008; }
-        h2 { margin: 0 0 8px; font-size: 16px; }
+        form { padding: 4px 24px 20px; font: 14px/1.4 system-ui, sans-serif; text-align: left;
+          text-transform: none; letter-spacing: normal; white-space: normal; }
         p { margin: 0 0 8px; overflow-wrap: anywhere; }
         label { display: block; margin: 0 0 8px; }
-        input { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px;
-          border: 1px solid #767676; border-radius: 8px; background: #fff; color: #212121;
+        input, button { min-height: 44px; border: 1px solid currentColor; border-radius: 4px; color: inherit; background: transparent; }
+        input { display: block; width: 100%; margin-top: 4px; padding: 8px;
           font: 16px system-ui, sans-serif; } /* under 16px iOS zooms the page */
+        input::placeholder { color: inherit; opacity: .7; }
+        button { flex: 1 1 auto; padding: 8px 12px; font: 600 14px/1.2 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+        button[type=submit] { background: #7b237f; border-color: #7b237f; color: #fff; }
+        button:disabled { opacity: .6; }
+        button:focus-visible, input:focus-visible { outline: 3px solid #1b63ff; outline-offset: 1px; }
         .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
       </style>
-      <div class="wrap">
-        <button class="toggle" type="button" aria-expanded="false"></button>
-        <form class="panel" hidden autocomplete="off">
-          <h2>Библиотека семьи</h2>
-          <p class="partner"></p>
-          <p class="own"></p>
-          <label>URL API<input name="url" type="url" inputmode="url" autocapitalize="off" placeholder="https://….fly.dev" required></label>
-          <label>Токен<input name="token" type="password" autocapitalize="off" autocomplete="off"></label>
-          <p class="message" role="status"></p>
-          <div class="row">
-            <button type="submit">Сохранить</button>
-            <button type="button" class="secondary sync">Синхронизировать сейчас</button>
-            <button type="button" class="secondary close">Закрыть</button>
-          </div>
-        </form>
-      </div>`;
-    for (const name of ['toggle', 'panel', 'partner', 'own', 'message', 'sync', 'close']) {
-      ui[name] = root.querySelector(`.${name}`);
-    }
+      <form class="panel" autocomplete="off">
+        <p class="partner"></p>
+        <p class="own"></p>
+        <label>URL API<input name="url" type="url" inputmode="url" autocapitalize="off" placeholder="https://….fly.dev" required></label>
+        <label>Токен<input name="token" type="password" autocapitalize="off" autocomplete="off"></label>
+        <p class="message" role="status"></p>
+        <div class="row">
+          <button type="submit">Сохранить</button>
+          <button type="button" class="sync">Синхронизировать сейчас</button>
+        </div>
+      </form>`;
+    for (const name of ['panel', 'partner', 'own', 'message', 'sync']) ui[name] = root.querySelector(`.${name}`);
     const { url, token } = ui.panel.elements;
 
     const open = (shown) => {
-      ui.panel.hidden = !shown;
-      ui.toggle.hidden = shown;
-      ui.toggle.setAttribute('aria-expanded', String(shown));
+      ui.host.hidden = !shown;
+      ui.entry.setAttribute('aria-expanded', String(shown));
       if (!shown) return;
       url.value = state.config?.url ?? '';
       token.value = '';
       token.placeholder = state.config ? 'сохранён, введите для замены' : '';
       ui.message.textContent = '';
+      ui.host.scrollIntoView({ block: 'nearest' });
     };
     const syncAll = async () => {
       ui.sync.disabled = true;
@@ -390,9 +391,15 @@
       ui.message.textContent = state.syncTry.error || state.partnerTry.error ? 'Не всё получилось, подробности выше' : 'Готово';
     };
 
-    ui.toggle.addEventListener('click', () => open(true));
-    ui.close.addEventListener('click', () => open(false));
-    ui.panel.addEventListener('keydown', (e) => e.key === 'Escape' && open(false));
+    ui.entry.addEventListener('click', () => open(ui.host.hidden));
+    ui.panel.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation(); // close the settings, not the whole menu
+      open(false);
+      ui.entry.focus();
+    });
+    // Keep GOG's menu from treating our clicks as its own.
+    for (const el of [ui.entry, ui.host]) el.addEventListener('click', (e) => e.stopPropagation());
     ui.sync.addEventListener('click', () => {
       if (state.config) return syncAll();
       ui.message.textContent = 'Сначала сохраните URL и токен';
@@ -420,16 +427,86 @@
   function setText(el, text) {
     if (el.textContent !== text) el.textContent = text;
   }
+
+  const isVisible = (el) => Boolean(el?.getClientRects().length);
+  function findSpot() {
+    const burger = document.querySelector('[gog-menu-v3-dropdown-trigger="mobile-nav"]');
+    const shortcuts = document.querySelector('.menu-v3__mobile-nav-shortcuts');
+    if (shortcuts && isVisible(burger)) return { kind: 'mobile', trigger: burger, parent: shortcuts };
+    const avatar = document.querySelector('.menu-v3__button--avatar');
+    const settings = document.querySelector('.menu-v3__user-list [data-header-item="orders_settings"]')?.closest('li');
+    if (settings && isVisible(avatar)) return { kind: 'desktop', trigger: avatar, parent: settings.parentElement, after: settings };
+    return { kind: 'float', parent: document.body }; // no such menu, e.g. logged out on desktop
+  }
+
+  const STYLES = {
+    mobile: {
+      className: 'menu-v3__button menu-v3__button--sub-nav',
+      html: `<span class="menu-v3__button-icon">${ICON}</span><span class="menu-v3__button-label" data-label="${LABEL}">${LABEL}</span>`,
+      entry: '',
+      host: 'width:100%;flex-shrink:0;',
+    },
+    desktop: {
+      className: 'menu-v3__dropdown-item',
+      html: `<span class="menu-v3__dropdown-item-label">${LABEL}</span>`,
+      entry: 'width:100%;text-align:left;',
+      host: 'max-width:340px;',
+    },
+    float: {
+      className: '',
+      html: ICON,
+      entry: `position:fixed;z-index:2147483000;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));
+        display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#7b237f;color:#fff;cursor:pointer;`,
+      host: `position:fixed;z-index:2147483000;right:12px;bottom:68px;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 84px);
+        overflow:auto;padding-top:16px;border-radius:8px;background:#fff;color:#212121;box-shadow:0 4px 24px #0008;`,
+    },
+  };
+
+  function placeUi() {
+    const spot = findSpot();
+    if (ui.kind !== spot.kind) {
+      ui.kind = spot.kind;
+      const style = STYLES[spot.kind];
+      ui.entry.className = style.className;
+      ui.entry.innerHTML = style.html;
+      ui.entry.style.cssText = style.entry;
+      ui.entry.setAttribute('aria-label', LABEL);
+      ui.host.style.cssText = style.host;
+      (spot.kind === 'desktop' ? ui.row : spot.parent).append(ui.entry, ui.host);
+    }
+    if (spot.kind === 'desktop') {
+      if (ui.row.parentElement !== spot.parent) spot.after.after(ui.row);
+    } else {
+      ui.row.remove();
+      if (ui.entry.parentElement !== spot.parent) spot.parent.append(ui.entry, ui.host);
+    }
+    if (spot.kind !== 'float') {
+      // Follow the menu theme: take the colour of a neighbouring item.
+      const neighbour = spot.parent.querySelector(`a [class$="-label"], a`);
+      const color = neighbour && getComputedStyle(neighbour).color;
+      if (color && ui.host.style.color !== color) ui.host.style.color = color;
+    }
+    return spot;
+  }
+
   function renderUi() {
     if (!ui.host) buildUi();
-    if (!ui.host.isConnected) document.body.append(ui.host);
+    const { trigger = ui.entry } = placeUi();
     const { partner, partnerTry, syncTry } = state;
     const problem = dataProblem();
-    ui.toggle.classList.toggle('bad', Boolean(problem));
-    setText(ui.toggle, problem ? `⚠ ${problem}` : `👥 ${partner.ids.length}`);
-    ui.toggle.setAttribute('aria-label', `Библиотека семьи: ${ui.toggle.textContent}`);
+
+    if (problem && ui.dot.parentElement !== trigger) {
+      if (getComputedStyle(trigger).position === 'static') trigger.style.position = 'relative';
+      trigger.append(ui.dot);
+    } else if (!problem) ui.dot.remove();
+
+    // The catalog marks only hits, so say when their absence means nothing.
+    const grid = document.querySelector('[selenium-id="paginatedProductsGrid"]');
+    if (grid && problem) badge(grid.parentElement, grid, { kind: 'unknown', text: `Метки неполные: ${problem}` }, true);
+    else if (grid) unbadge(grid.parentElement);
+
     setText(ui.partner, [
-      partner?.updatedAt ? `У ${partner.name}: ${partner.ids.length} шт., обновлено ${age(partner.updatedAt)}.` : `Второй список: ${problem}.`,
+      partner?.updatedAt ? `У ${partner.name}: ${partner.ids.length} шт., обновлено ${age(partner.updatedAt)}.` : `${problem[0].toUpperCase()}${problem.slice(1)}.`,
       partnerTry.error && `Ошибка обновления: ${partnerTry.error}.`,
     ].filter(Boolean).join(' '));
     setText(ui.own, [
@@ -466,8 +543,9 @@
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['card-product', 'data-product-id', 'menu-product', 'href'],
+    attributeFilter: ['card-product', 'data-product-id', 'menu-product', 'href', 'data-theme'],
   });
+  addEventListener('resize', renderUi); // the menu differs between mobile and desktop widths
 
   const background = () => Promise.all([refreshPartner(), syncOwn()]);
   document.addEventListener('visibilitychange', async () => {
