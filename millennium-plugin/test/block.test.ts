@@ -1,0 +1,53 @@
+// @vitest-environment happy-dom
+import { beforeEach, expect, it, vi } from 'vitest';
+import { appIdOf, BLOCK_ID, run } from '../webview/block';
+
+const URL_ = 'https://store.steampowered.com/app/1091500/Cyberpunk_2077/';
+const SALE = JSON.stringify({
+	match: 'found', reason: null, ownedByMe: false, ownedByPartner: false, partnerName: '<img src=x>', myUpdatedAt: null, partnerUpdatedAt: null,
+	store: 'available', price: 393, currency: 'CZK', url: 'https://www.gog.com/en/game/cyberpunk_2077',
+});
+const block = () => document.getElementById(BLOCK_ID)!;
+
+beforeEach(() => {
+	document.body.innerHTML = '<div id="col"><div id="game_area_purchase"><button id="buy">Buy</button></div></div>';
+});
+
+it('reads the appid only on app pages', () => {
+	expect(appIdOf(URL_)).toBe('1091500');
+	expect(appIdOf('https://store.steampowered.com/app/10?snr=1')).toBe('10');
+	for (const url of ['https://store.steampowered.com/bundle/10/', 'https://store.steampowered.com/', 'https://steamcommunity.com/app/10', 'https://store.steampowered.com/app/10x']) expect(appIdOf(url)).toBe(null);
+});
+
+it('puts the block above the purchase box and leaves the box alone', async () => {
+	await run(document, URL_, async () => SALE);
+	expect(block().nextElementSibling?.id).toBe('game_area_purchase');
+	expect(document.getElementById('buy')).toBeTruthy();
+	expect(block().querySelector('a')!.getAttribute('href')).toBe('steam://openurl_external/https://www.gog.com/en/game/cyberpunk_2077');
+	expect(block().querySelector('img')).toBe(null);
+	expect(block().textContent).toContain('<img src=x>');
+});
+
+it('gives up after the timeout, retries on click, never duplicates', async () => {
+	const check = vi.fn<(id: string) => Promise<string>>().mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce(SALE);
+	const done = run(document, URL_, check, 20);
+	expect(block().textContent).toContain('проверяю');
+	await done;
+	expect(block().textContent).toContain('неизвестно');
+	block().querySelector('button')!.click();
+	await vi.waitFor(() => expect(block().textContent).toContain('Продаётся'));
+	expect(document.querySelectorAll(`#${BLOCK_ID}`).length).toBe(1);
+});
+
+it('a backend exception is "unknown"', async () => {
+	await run(document, URL_, () => { throw new Error('no backend'); });
+	expect(block().textContent).toContain('неизвестно');
+});
+
+it('DLC and soundtrack pages are "unknown" without a request', async () => {
+	document.body.insertAdjacentHTML('afterbegin', '<div class="game_area_bubble game_area_soundtrack_bubble "></div>');
+	const check = vi.fn();
+	await run(document, URL_, check);
+	expect(check).not.toHaveBeenCalled();
+	expect(block().textContent).toContain('неизвестно');
+});

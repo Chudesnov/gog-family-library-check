@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GOG Family Library Check
 // @namespace    gog-family-library-check
-// @version      1.4.0
+// @version      1.5.0
 // @description  Shows on GOG which games the other family member already owns
 // @description:ru  Показывает на GOG, какие игры уже есть у второго члена семьи
 // @match        https://www.gog.com/*
@@ -30,6 +30,7 @@
     partnerTry: { at: 0, error: null },
     syncTry: { at: 0, okAt: 0, count: 0, error: null },
     products: {}, // slug -> { id, editions?: [[id, name]] }, learned from visited pages
+    families: {}, // product ID -> { ids, until }, all editions of the same game, from the API
   };
   const state = {};
   let partnerIds = new Set();
@@ -52,7 +53,7 @@
   const TEXTS = {
     en: {
       title: 'Family library',
-      yes: '{n} owns this', partial: '{n} owns part of this: {x}',
+      yes: '{n} owns this', partial: '{n} owns part of this: {x}', other: '{n} owns another edition',
       no: '{n}: not found (data: {d}). Bundles and other editions may go undetected',
       noStale: '{n}: not found, but the data is out of date ({d})',
       unknown: 'Not checked: {x}', noId: 'could not get the game ID', checking: 'Checking…', dataAge: ' (data: {d})',
@@ -68,7 +69,7 @@
     },
     ru: {
       title: 'Библиотека семьи',
-      yes: 'Есть у {n}', partial: 'Частично есть у {n}: {x}',
+      yes: 'Есть у {n}', partial: 'Частично есть у {n}: {x}', other: 'Есть другое издание у {n}',
       no: 'Не найдено у {n} (данные: {d}). Бандлы и другие издания могут не распознаться',
       noStale: 'Не найдено у {n}, но данные устарели ({d})',
       unknown: 'Не проверено: {x}', noId: 'не удалось узнать ID игры', checking: 'Проверяю…', dataAge: ' (данные: {d})',
@@ -84,7 +85,7 @@
     },
     de: {
       title: 'Familienbibliothek',
-      yes: '{n} besitzt das bereits', partial: '{n} besitzt einen Teil davon: {x}',
+      yes: '{n} besitzt das bereits', partial: '{n} besitzt einen Teil davon: {x}', other: '{n} besitzt eine andere Edition',
       no: '{n}: nicht gefunden (Daten: {d}). Bundles und andere Editionen werden eventuell nicht erkannt',
       noStale: '{n}: nicht gefunden, aber die Daten sind veraltet ({d})',
       unknown: 'Nicht geprüft: {x}', noId: 'Spiel-ID konnte nicht ermittelt werden', checking: 'Wird geprüft…', dataAge: ' (Daten: {d})',
@@ -100,7 +101,7 @@
     },
     pl: {
       title: 'Biblioteka rodzinna',
-      yes: '{n} już to ma', partial: '{n} ma część: {x}',
+      yes: '{n} już to ma', partial: '{n} ma część: {x}', other: '{n} ma inną edycję',
       no: '{n}: nie znaleziono (dane: {d}). Pakiety i inne edycje mogą nie zostać rozpoznane',
       noStale: '{n}: nie znaleziono, ale dane są nieaktualne ({d})',
       unknown: 'Nie sprawdzono: {x}', noId: 'nie udało się ustalić ID gry', checking: 'Sprawdzanie…', dataAge: ' (dane: {d})',
@@ -116,7 +117,7 @@
     },
     fr: {
       title: 'Bibliothèque familiale',
-      yes: '{n} possède déjà ce titre', partial: '{n} en possède une partie : {x}',
+      yes: '{n} possède déjà ce titre', partial: '{n} en possède une partie : {x}', other: '{n} possède une autre édition',
       no: '{n} : introuvable (données : {d}). Les packs et autres éditions peuvent ne pas être reconnus',
       noStale: '{n} : introuvable, mais les données sont obsolètes ({d})',
       unknown: 'Non vérifié : {x}', noId: 'ID du jeu introuvable', checking: 'Vérification…', dataAge: ' (données : {d})',
@@ -132,7 +133,7 @@
     },
     es: {
       title: 'Biblioteca familiar',
-      yes: '{n} ya lo tiene', partial: '{n} ya tiene una parte: {x}',
+      yes: '{n} ya lo tiene', partial: '{n} ya tiene una parte: {x}', other: '{n} ya tiene otra edición',
       no: '{n}: no encontrado (datos: {d}). Puede que no se reconozcan packs ni otras ediciones',
       noStale: '{n}: no encontrado, pero los datos están desactualizados ({d})',
       unknown: 'Sin comprobar: {x}', noId: 'no se pudo obtener el ID del juego', checking: 'Comprobando…', dataAge: ' (datos: {d})',
@@ -148,7 +149,7 @@
     },
     zh: {
       title: '家庭游戏库',
-      yes: '{n} 已拥有', partial: '{n} 已拥有部分内容：{x}',
+      yes: '{n} 已拥有', partial: '{n} 已拥有部分内容：{x}', other: '{n} 已拥有其他版本',
       no: '{n}：未找到（数据：{d}）。捆绑包和其他版本可能无法识别',
       noStale: '{n}：未找到，但数据已过期（{d}）',
       unknown: '未检查：{x}', noId: '无法获取游戏 ID', checking: '正在检查…', dataAge: '（数据：{d}）',
@@ -166,7 +167,7 @@
   const siteLang = document.documentElement.lang.slice(0, 2).toLowerCase();
   const LANG = Object.hasOwn(TEXTS, siteLang) ? siteLang : 'en';
   const RU_PLAIN = {
-    yes: '{n}: уже есть', partial: '{n}: есть частично ({x})',
+    yes: '{n}: уже есть', partial: '{n}: есть частично ({x})', other: '{n}: есть другое издание',
     no: '{n}: не найдено (данные: {d}). Бандлы и другие издания могут не распознаться',
     noStale: '{n}: не найдено, но данные устарели ({d})',
     notSent: '{n}: список ещё не отправлен', stale: '{n}: данные устарели ({d})',
@@ -403,6 +404,29 @@
     render();
   }
 
+  // Other editions of the same game, including those the page doesn't mention.
+  // Asked only for game pages and the checkout; lists use what is already cached.
+  const familyLookups = new Set(); // one attempt per page load
+  async function lookUpFamily(id) {
+    if (!id || !state.config || !state.partner?.updatedAt || partnerIds.has(id)) return;
+    if (familyLookups.has(id) || state.families[id]?.until > Date.now()) return;
+    familyLookups.add(id);
+    let entry = { ids: state.families[id]?.ids ?? [], until: Date.now() + HOUR }; // failed: keep the old answer, retry later
+    try {
+      const res = await api('GET', `/v1/gog/${id}`);
+      if (res.status !== 200) throw apiError(res.status);
+      const { match, reason, complete, ids } = JSON.parse(res.responseText);
+      if (!Array.isArray(ids)) throw new Error('apiBad');
+      if (match === 'found') entry = { ids, until: Date.now() + (complete ? 7 * DAY : HOUR) };
+      else if (reason !== 'timeout' && reason !== 'upstream') entry = { ids: [], until: Date.now() + 7 * DAY };
+    } catch (err) {
+      console.warn('[gog-family-library-check] editions', err);
+    }
+    // Merge, so parallel tabs don't drop each other's entries.
+    await save('families', { ...(await GM.getValue('families', {})), [id]: entry });
+    render();
+  }
+
   // --- verdicts ---
 
   const relative = new Intl.RelativeTimeFormat(LANG, { numeric: 'auto' });
@@ -432,6 +456,9 @@
     if (partnerIds.has(id)) return { kind: 'yes', text: t('yes', values) + suffix };
     const other = editions.filter(([editionId]) => partnerIds.has(editionId)).map(([, name]) => name);
     if (other.length) return { kind: 'partial', text: t('partial', { ...values, x: other.join(', ') }) + suffix };
+    if (state.families[id]?.ids.some((otherId) => partnerIds.has(otherId))) {
+      return { kind: 'partial', text: t('other', values) + suffix };
+    }
     return isStale() ? { kind: 'unknown', text: t('noStale', values) } : { kind: 'no', text: t('no', values) };
   }
 
@@ -500,6 +527,7 @@
     if (!id) return;
     const editions = pageEditions(id);
     learn(slugOf(location.pathname), id, editions);
+    lookUpFamily(id);
     const buttons = root.querySelector(`[main-button-decider="${id}"]`);
     const actions = buttons?.parentElement ?? root.querySelector('.product-actions');
     const native = root.querySelector(`.owned-status:not([${MARK}])`);
@@ -560,6 +588,7 @@
       if (!slug) continue;
       const product = state.products[slug];
       if (state.partner?.updatedAt) lookUp(slug, href);
+      lookUpFamily(product?.id);
       const result =
         lookups.get(slug) === 'pending'
           ? { kind: 'no', text: t('checking') }

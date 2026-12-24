@@ -1,0 +1,22 @@
+[plugin]
+id = "gog-family-library-check"
+name = "GOG Family Library Check"
+version = "1.0.0"
+author = "Chudesnov"
+description = "Shows on Steam store pages whether the game is in the family's GOG libraries or on sale at GOG."
+
+[backend]
+entry = "backend/main.lua"
+sources = ["backend/*.lua"]
+
+[frontend]
+entry = "frontend/index.tsx"
+
+[webkit]
+entry = "webview/preload.ts"
+
+[compiler]
+output_path = "dist/gog-family-library-check.star"
+
+[patches]
+debug = false

@@ -1,0 +1,19 @@
+{
+  "name": "gog-family-library-check-millennium",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "mkdir -p dist && starlight pack --release",
+    "typecheck": "starlight lsp && tsc -p frontend && tsc -p webview",
+    "test": "vitest run && luajit test/backend.lua",
+    "prepare": "starlight lsp"
+  },
+  "devDependencies": {
+    "@steambrew/starlight": "^1.1.7",
+    "@types/react": "19.1.1",
+    "@types/react-dom": "19.1.1",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.0"
+  }
+}
