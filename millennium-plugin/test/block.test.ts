@@ -28,11 +28,20 @@ it('puts the block above the purchase box and leaves the box alone', async () =>
 	expect(block().textContent).toContain('<img src=x>');
 });
 
-it('gives up after the timeout, retries on click, never duplicates', async () => {
+it('asks once more by itself after a timeout', async () => {
 	const check = vi.fn<(id: string) => Promise<string>>().mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce(SALE);
+	await run(document, URL_, check, 20);
+	expect(check).toHaveBeenCalledTimes(2);
+	expect(block().textContent).toContain('Продаётся');
+});
+
+it('then gives up, retries on click, never duplicates', async () => {
+	const never = new Promise<string>(() => {});
+	const check = vi.fn<(id: string) => Promise<string>>().mockReturnValueOnce(never).mockReturnValueOnce(never).mockResolvedValueOnce(SALE);
 	const done = run(document, URL_, check, 20);
 	expect(block().textContent).toContain('проверяю');
 	await done;
+	expect(check).toHaveBeenCalledTimes(2);
 	expect(block().textContent).toContain('неизвестно');
 	block().querySelector('button')!.click();
 	await vi.waitFor(() => expect(block().textContent).toContain('Продаётся'));

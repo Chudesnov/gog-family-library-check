@@ -70,8 +70,7 @@ export async function run(doc: Document, url: string, check: Check, timeoutMs = 
 	if (!appid) return;
 	if (isExtra(doc)) return draw(doc, unknownView('not_a_game'), () => {});
 
-	const attempt = async () => {
-		draw(doc, null, () => {});
+	const attempt = async (first: boolean) => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const late = new Promise<View>((resolve) => {
 			timer = setTimeout(() => resolve(unknownView('timeout')), timeoutMs);
@@ -80,7 +79,13 @@ export async function run(doc: Document, url: string, check: Check, timeoutMs = 
 		const answer = (async () => toView(await check(appid)))().catch(() => unknownView('network'));
 		const view = await Promise.race([answer, late]);
 		clearTimeout(timer);
-		draw(doc, view, () => void attempt());
+		draw(doc, view, () => {
+			draw(doc, null, () => {});
+			void attempt(false);
+		});
+		// The Fly machine sleeps when idle and takes about 5 s to wake up, so ask once more.
+		if (first && view.kind === 'unknown' && view.retry) await attempt(false);
 	};
-	await attempt();
+	draw(doc, null, () => {});
+	await attempt(true);
 }
