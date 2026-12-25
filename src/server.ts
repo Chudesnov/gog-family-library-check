@@ -1,11 +1,15 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import type { Slot, Store } from './store.ts';
+import { createGog, toId } from './gog.ts';
+import { createMatcher, TIMED_OUT, UNKNOWN_OFFER, type Match, type Matcher, type Offer } from './match.ts';
+import type { Library, Slot, Store } from './store.ts';
 
 export type Users = Record<Slot, { name: string; token: string }>;
 
 export const MAX_BODY_BYTES = 512 * 1024;
 export const MAX_IDS = 20_000;
+// The Steam plugin gives up after 5 s; the lookup itself goes on and fills the cache.
+export const LOOKUP_DEADLINE_MS = 3500;
 
 class HttpError extends Error {
   status: number;
@@ -58,7 +62,28 @@ function parseIds(raw: string): number[] {
 const etagMatches = (header: string | undefined, etag: string) =>
   header?.split(',').some((v) => v.trim() === '*' || v.trim().replace(/^W\//, '') === etag) ?? false;
 
-export function createApp(store: Store, users: Users) {
+// true and false are facts, null is "can't tell".
+function owns({ ids, updatedAt }: Library, { match, ids: wanted, complete }: Match): boolean | null {
+  if (match === 'unknown') return null;
+  const owned = new Set(ids);
+  if (wanted.some((id) => owned.has(id))) return true;
+  return updatedAt && complete ? false : null;
+}
+
+function withDeadline<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const late = new Promise<T>((resolve) => {
+    timer = setTimeout(resolve, ms, fallback);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+export function createApp(
+  store: Store,
+  users: Users,
+  matcher: Matcher = createMatcher(createGog(store)),
+  deadlineMs = LOOKUP_DEADLINE_MS,
+) {
   const digests = { a: sha256(users.a.token), b: sha256(users.b.token) };
 
   function authenticate(req: IncomingMessage): Slot {
@@ -91,6 +116,35 @@ export function createApp(store: Store, users: Users) {
       const etag = `"${sha256(body).toString('base64url')}"`;
       if (etagMatches(req.headers['if-none-match'], etag)) return send(res, 304, undefined, { ETag: etag });
       return send(res, 200, body, { ETag: etag });
+    }
+
+    const lookup = req.method === 'GET' ? /^\/v1\/(steam|gog)\/([^/]+)$/.exec(path ?? '') : null;
+    if (lookup) {
+      const me = authenticate(req);
+      const id = toId(lookup[2]);
+      if (!id) throw new HttpError(422, 'id must be a positive integer');
+      const deadline = Date.now() + deadlineMs;
+
+      if (lookup[1] === 'gog') {
+        const { match, reason, ids, complete } = await withDeadline(matcher.gog(id), deadlineMs, TIMED_OUT);
+        return send(res, 200, JSON.stringify({ id, match, reason, complete, ids }));
+      }
+
+      const result = await withDeadline(matcher.steam(id), deadlineMs, TIMED_OUT);
+      const offer: Offer = await withDeadline(matcher.offer(result), Math.max(0, deadline - Date.now()), UNKNOWN_OFFER);
+      const partner: Slot = me === 'a' ? 'b' : 'a';
+      const [mine, theirs] = [store.get(me), store.get(partner)];
+      return send(res, 200, JSON.stringify({
+        appid: id,
+        match: result.match,
+        reason: result.reason,
+        ownedByMe: owns(mine, result),
+        ownedByPartner: owns(theirs, result),
+        partnerName: users[partner].name,
+        myUpdatedAt: mine.updatedAt,
+        partnerUpdatedAt: theirs.updatedAt,
+        ...offer,
+      }));
     }
 
     throw new HttpError(404, 'not found');
