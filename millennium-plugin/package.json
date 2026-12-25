@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "mkdir -p dist && starlight pack --release",
+    "build": "mkdir -p dist && starlight pack --release && node pack.mjs",
     "typecheck": "starlight lsp && tsc -p frontend && tsc -p webview",
     "test": "vitest run && luajit test/backend.lua",
     "prepare": "starlight lsp"

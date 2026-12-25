@@ -50,7 +50,7 @@
 **Установка (Windows).**
 
 1. Закройте Steam, скачайте установщик со страницы [Millennium](https://docs.steambrew.app/users/getting-started/installation) и запустите его.
-2. Распакуйте `gog-family-library-check.star` из zip в `C:\Program Files (x86)\Steam\millennium\plugins\`. Сам `.star` распаковывать не нужно.
+2. Распакуйте папку `gog-family-library-check` из zip в `C:\Program Files (x86)\Steam\millennium\plugins\`. Файл `gog-family-library-check.star` от версий до 1.1.0 удалите, иначе плагин загрузится дважды.
 3. Запустите Steam. В меню Steam слева вверху откройте Millennium → Plugins включите GOG Family Library Check, нажмите «Сохранить» и согласитесь на перезагрузку.
 
 **Настройка.** Millennium → Plugins → стрелка вниз справа от плагина → «Настроить» (или Ctrl+2 в главном окне Steam). Введите URL API и свой токен, тот же, что в userscript, и сохраните. Они лежат открытым текстом в `Steam\config\gog-family-library-check\settings.json`. Страница магазина токен не получает. При смене URL токен нужно ввести заново.
@@ -65,7 +65,7 @@
 
 После простоя сервер просыпается около 5 секунд, поэтому сначала может мелькнуть «неизвестно»: плагин сам спросит ещё раз. Если библиотека не загружена или старше 7 дней, это написано в блоке. Плагин библиотеки не обновляет, это делает userscript на gog.com.
 
-**Удаление.** Выключите плагин в Millennium, закройте Steam, удалите файл `.star` и папку `Steam\config\gog-family-library-check`. Чтобы удалить сам Millennium, снова запустите его установщик.
+**Удаление.** Выключите плагин в Millennium, закройте Steam, удалите папки `Steam\millennium\plugins\gog-family-library-check` и `Steam\config\gog-family-library-check`. Чтобы удалить сам Millennium, снова запустите его установщик.
 
 **Если после обновления Steam что-то сломалось.**
 
@@ -80,7 +80,7 @@
 cd millennium-plugin
 npm ci
 npm run typecheck && npm test
-npm run build   # dist/gog-family-library-check.star
+npm run build   # папка dist/gog-family-library-check
 ```
 
 ## Как API сопоставляет игры
