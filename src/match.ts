@@ -1,7 +1,14 @@
 import type { Gog, Product } from './gog.ts';
 
 export type Reason = 'not_a_game' | 'ambiguous' | 'upstream' | 'timeout';
-export type Offer = { store: 'available' | 'unavailable' | 'unknown'; price: number | null; currency: string | null; url: string | null };
+export type Offer = {
+  store: 'available' | 'unavailable' | 'unknown';
+  title: string | null;
+  price: number | null;
+  basePrice: number | null; // only when discounted
+  currency: string | null;
+  url: string | null;
+};
 export type Match = {
   match: 'found' | 'not_found' | 'unknown';
   reason: Reason | null;
@@ -20,7 +27,7 @@ const searchable = (title: string) => title.replace(/[™®©]/g, '').replace(/[
 
 const unknown = (reason: Reason): Match => ({ match: 'unknown', reason, ids: [], complete: false, products: [] });
 export const TIMED_OUT = unknown('timeout');
-export const UNKNOWN_OFFER: Offer = { store: 'unknown', price: null, currency: null, url: null };
+export const UNKNOWN_OFFER: Offer = { store: 'unknown', title: null, price: null, basePrice: null, currency: null, url: null };
 const NO_OFFER: Offer = { ...UNKNOWN_OFFER, store: 'unavailable' };
 
 export function createMatcher(gog: Gog) {
@@ -141,9 +148,11 @@ export function createMatcher(gog: Gog) {
       const list = forSale.slice(0, MAX_PRICES);
       const prices = await settle(state, list.map((p) => gog.price(p.id)));
       const [best] = list
-        .flatMap((p, i) => (prices[i] ? [{ ...prices[i], url: p.url }] : []))
+        .flatMap((p, i) => (prices[i] ? [{ ...prices[i], title: p.title, url: p.url }] : []))
         .sort((x, y) => x.amount - y.amount);
-      if (best) return { store: 'available', price: best.amount, currency: best.currency, url: best.url };
+      if (best) {
+        return { store: 'available', title: best.title, price: best.amount, basePrice: best.base, currency: best.currency, url: best.url };
+      }
       return state.complete ? NO_OFFER : UNKNOWN_OFFER;
     },
   };

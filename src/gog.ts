@@ -19,7 +19,7 @@ export type Product = {
   requiredBy: number[]; // mostly DLC
   editions: number[];
 };
-export type Price = { amount: number; currency: string };
+export type Price = { amount: number; base: number | null; currency: string }; // base: before the discount
 export type CatalogHit = { id: number; title: string };
 export type Options = { fetch?: typeof fetch; now?: () => number; gapMs?: number; timeoutMs?: number };
 
@@ -73,10 +73,15 @@ export function parseProduct(id: number, body: unknown): Product {
 export function parsePrice(body: unknown): Price {
   const prices = isObject(body) ? body._embedded?.prices : null;
   if (!Array.isArray(prices)) throw new Error('unexpected GOG prices');
-  const price = prices.find((p) => p?.currency?.code === CURRENCY)?.finalPrice;
-  const match = /^(\d+) ([A-Z]{3})$/.exec(price);
-  if (!match || match[2] !== CURRENCY) throw new Error('unexpected GOG price');
-  return { amount: Number(match[1]) / 100, currency: CURRENCY };
+  const entry = prices.find((p) => p?.currency?.code === CURRENCY);
+  const parse = (value: unknown) => {
+    const match = /^(\d+) ([A-Z]{3})$/.exec(String(value));
+    return match && match[2] === CURRENCY ? Number(match[1]) / 100 : null;
+  };
+  const amount = parse(entry?.finalPrice);
+  if (amount === null) throw new Error('unexpected GOG price');
+  const base = parse(entry.basePrice);
+  return { amount, base: base !== null && base > amount ? base : null, currency: CURRENCY };
 }
 
 export function parseCatalog(body: unknown): CatalogHit[] {
@@ -168,7 +173,7 @@ export function createGog(store: Store, options: Options = {}) {
     // null: not sold in this country.
     price(id: number): Promise<Price | null> {
       return cached(
-        `price:${COUNTRY}:${id}`,
+        `prices:${COUNTRY}:${id}`,
         async () => {
           const { status, body } = await request(
             `https://api.gog.com/products/${id}/prices?countryCode=${COUNTRY}&currency=${CURRENCY}`,

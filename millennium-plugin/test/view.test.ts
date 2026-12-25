@@ -18,10 +18,16 @@ describe('toView', () => {
 	});
 	it('shows the price and link', () => {
 		const v = view();
-		expect(v.title.replace(/\s/g, ' ')).toBe('Продаётся на GOG: 393 CZK');
+		expect(v.title).toBe('Продаётся на GOG'); // an older API sends neither the title nor the old price
+		expect(v.price!.now.replace(/\s/g, ' ')).toBe('393 CZK');
+		expect(v.price!.discount).toBe(null);
 		expect(v.link).toBe('https://www.gog.com/en/game/cyberpunk_2077');
 		expect(v.notes).toEqual([]);
-		expect(view({ price: 0 }).title).toBe('Продаётся на GOG: бесплатно');
+		expect(view({ price: 0 }).price!.now).toBe('бесплатно');
+		const sale = view({ title: 'Cyberpunk 2077', price: 196, basePrice: 656 });
+		expect(sale.title).toBe('Купить Cyberpunk 2077 на GOG');
+		expect([sale.price!.before!.replace(/\s/g, ' '), sale.price!.discount]).toEqual(['656 CZK', '-70%']);
+		expect(view({ price: null, currency: null }).price).toBe(undefined);
 	});
 	it('separates "not found" from "not sold now"', () => {
 		expect(view({ match: 'not_found', store: 'unavailable', url: null }).title).toBe('На GOG не найдено');

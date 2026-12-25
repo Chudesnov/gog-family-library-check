@@ -12,6 +12,9 @@ export interface Answer {
 	partnerUpdatedAt: string | null;
 	store: 'available' | 'unavailable' | 'unknown';
 	price: number | null;
+	/** Missing in replies of an older API. */
+	title?: string | null;
+	basePrice?: number | null;
 	currency: string | null;
 	url: string | null;
 }
@@ -22,6 +25,8 @@ export interface View {
 	notes: string[];
 	link: string | null;
 	retry: boolean;
+	/** Formatted; only for a sale. */
+	price?: { now: string; before: string | null; discount: string | null };
 }
 
 const DAY = 24 * 3600e3;
@@ -120,8 +125,17 @@ export function toView(raw: unknown, now = Date.now()): View {
 			: [];
 	const notes = [...unsure, ...libraries];
 	if (data.store === 'available') {
-		const price = typeof data.price === 'number' && data.currency ? `: ${formatPrice(data.price, data.currency)}` : '';
-		return { kind: 'sale', title: `Продаётся на GOG${price}`, notes, link, retry: unsure.length > 0 };
+		const { price, basePrice, currency } = data;
+		const view: View = { kind: 'sale', title: data.title ? `Купить ${data.title} на GOG` : 'Продаётся на GOG', notes, link, retry: unsure.length > 0 };
+		if (typeof price === 'number' && currency) {
+			const discounted = typeof basePrice === 'number' && basePrice > price;
+			view.price = {
+				now: formatPrice(price, currency),
+				before: discounted ? formatPrice(basePrice, currency) : null,
+				discount: discounted ? `-${Math.round((1 - price / basePrice) * 100)}%` : null,
+			};
+		}
+		return view;
 	}
 	if (data.store === 'unknown') return unknownView('upstream', notes);
 	return { kind: 'none', title: 'Сейчас не продаётся на GOG', notes, link: null, retry: unsure.length > 0 };

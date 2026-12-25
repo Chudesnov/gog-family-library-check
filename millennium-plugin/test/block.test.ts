@@ -4,7 +4,7 @@ import { appIdOf, BLOCK_ID, run } from '../webview/block';
 
 const URL_ = 'https://store.steampowered.com/app/1091500/Cyberpunk_2077/';
 const SALE = JSON.stringify({
-	match: 'found', reason: null, ownedByMe: false, ownedByPartner: false, partnerName: '<img src=x>', myUpdatedAt: null, partnerUpdatedAt: null,
+	match: 'found', reason: null, ownedByMe: false, ownedByPartner: false, partnerName: '<img src=x>', title: 'Cyberpunk <img src=x> 2077', basePrice: 1310, myUpdatedAt: null, partnerUpdatedAt: null,
 	store: 'available', price: 393, currency: 'CZK', url: 'https://www.gog.com/en/game/cyberpunk_2077',
 });
 const block = () => document.getElementById(BLOCK_ID)!;
@@ -27,6 +27,7 @@ it('puts the block first in the purchase area and leaves the rest alone', async 
 	expect(block().querySelector('a')!.getAttribute('href')).toBe('steam://openurl_external/https://www.gog.com/en/game/cyberpunk_2077');
 	expect(block().querySelector('img')).toBe(null);
 	expect(block().textContent).toContain('<img src=x>');
+	expect(block().textContent).toContain('-70%');
 });
 
 it('asks once more by itself after a timeout', async () => {
@@ -40,7 +41,7 @@ it('asks once more by itself after a timeout', async () => {
 	expect(seen.length).toBeGreaterThan(0);
 	expect(seen.join()).not.toContain('неизвестно'); // no error flash before the retry
 	expect(check).toHaveBeenCalledTimes(2);
-	expect(block().textContent).toContain('Продаётся');
+	expect(block().textContent).toContain('Купить');
 });
 
 it('then gives up, retries on click, never duplicates', async () => {
@@ -52,7 +53,7 @@ it('then gives up, retries on click, never duplicates', async () => {
 	expect(check).toHaveBeenCalledTimes(2);
 	expect(block().textContent).toContain('неизвестно');
 	block().querySelector('button')!.click();
-	await vi.waitFor(() => expect(block().textContent).toContain('Продаётся'));
+	await vi.waitFor(() => expect(block().textContent).toContain('Купить'));
 	expect(document.querySelectorAll(`#${BLOCK_ID}`).length).toBe(1);
 });
 

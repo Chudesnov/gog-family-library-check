@@ -54,8 +54,8 @@ function product(id: number, title: string, p: P = {}) {
     },
   };
 }
-const price = (id: number, minor: number) => {
-  replies[`/products/${id}/prices`] = { body: { _embedded: { prices: [{ currency: { code: 'CZK' }, finalPrice: `${minor} CZK` }] } } };
+const price = (id: number, minor: number, base = minor) => {
+  replies[`/products/${id}/prices`] = { body: { _embedded: { prices: [{ currency: { code: 'CZK' }, basePrice: `${base} CZK`, finalPrice: `${minor} CZK` }] } } };
 };
 const noPrice = (id: number) => {
   replies[`/products/${id}/prices`] = { status: 400, body: { reason: 'PRICES_NOT_FOUND' } };
@@ -111,6 +111,11 @@ test('unexpected shapes are errors, not empty results', () => {
   for (const body of [null, {}, { type: 'game' }, { type: 'game', game: {} }]) assert.throws(() => parseRelease(body));
   assert.throws(() => parseProduct(1, { _embedded: {} }));
   assert.throws(() => parsePrice({ _embedded: { prices: [] } }));
+});
+
+test('the old price is optional and only kept for a discount', () => {
+  const parse = (basePrice?: string) => parsePrice({ _embedded: { prices: [{ currency: { code: 'CZK' }, basePrice, finalPrice: '100 CZK' }] } }).base;
+  assert.deepEqual([parse('200 CZK'), parse('100 CZK'), parse('x'), parse()], [2, null, null, null]);
 });
 
 test('found is cached for 30 days, not found for 7, across restarts', async () => {
@@ -191,12 +196,14 @@ test('packs around one game count, bundles do not', async () => {
   product(10, 'Game', { sale: false, isIn: [20, 30], req: [11] });
   product(20, 'Game: Ultimate', { type: 'PACK', inc: [10, 11] });
   product(30, 'Mega Bundle', { type: 'PACK', inc: [10, 99] });
-  price(20, 39300);
+  price(20, 39300, 131000);
   price(30, 100);
   const matcher = createMatcher(client());
   const result = await matcher.steam(1);
   assert.deepEqual(result.ids, [10, 20]);
-  assert.deepEqual(await matcher.offer(result), { store: 'available', price: 393, currency: 'CZK', url: 'https://www.gog.com/en/game/p20' });
+  assert.deepEqual(await matcher.offer(result), {
+    store: 'available', title: 'Game: Ultimate', price: 393, basePrice: 1310, currency: 'CZK', url: 'https://www.gog.com/en/game/p20',
+  });
 });
 
 test('an exact title finds what GamesDB files separately, if the developer matches', async () => {

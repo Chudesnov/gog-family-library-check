@@ -3,9 +3,8 @@ import { toView, unknownView, type View } from '../shared/view';
 export const BLOCK_ID = 'gog-family-library-check';
 export const TIMEOUT_MS = 5000;
 /** 16px icons drawn here, so nothing is loaded and Steam's own files are not relied on. */
-const ICONS: Record<View['kind'] | 'loading', { color: string; path: string }> = {
+const ICONS: Record<Exclude<View['kind'], 'sale'> | 'loading', { color: string; path: string }> = {
 	owned: { color: '#a3cf06', path: 'M2.5 8.5l3.5 3.5 7.5-8' },
-	sale: { color: '#acb2b8', path: 'M2 2h5.5L14 8.5 8.5 14 2 7.5zM5 5h.01' },
 	none: { color: '#acb2b8', path: 'M3 3l10 10M13 3L3 13' },
 	unknown: { color: '#d9a441', path: 'M5 5.5a3 3 0 1 1 4 2.8c-.7.3-1 .8-1 1.7M8 13.5h.01' },
 	loading: { color: '#acb2b8', path: 'M3 8h.01M8 8h.01M13 8h.01' },
@@ -43,52 +42,70 @@ function icon(doc: Document, kind: keyof typeof ICONS): Element {
 	return svg;
 }
 
+const NOTICE = 'position:relative;box-sizing:border-box;min-height:40px;margin-bottom:4px;padding:12px 16px 12px 46px;border-radius:4px;background:rgba(0,0,0,.2);color:#acb2b8;font-size:12px;line-height:16px;';
+const CARD = 'position:relative;box-sizing:border-box;margin-bottom:32px;padding:16px 16px 30px;border-radius:4px;background:linear-gradient(-60deg,rgba(178,74,190,.6) 5%,rgba(86,36,94,.6) 95%);color:#dcc6e0;font-size:13px;line-height:18px;';
+const LINK = 'padding:0;border:0;background:none;color:#66c0f4;font:inherit;text-decoration:underline;cursor:pointer;';
+
+function element(doc: Document, tag: string, css: string, text?: string): HTMLElement {
+	const el = doc.createElement(tag);
+	el.style.cssText = css;
+	if (text !== undefined) el.textContent = text; // never HTML: names and prices come from the network
+	return el;
+}
+
+function retryButton(doc: Document, onRetry: () => void): HTMLElement {
+	const button = element(doc, 'button', LINK, 'Повторить');
+	button.setAttribute('type', 'button');
+	button.addEventListener('click', onRetry);
+	return button;
+}
+
+/** Laid out like Steam's "Buy <game>" box (.game_area_purchase_game), in GOG's purple. */
+function card(doc: Document, view: View, onRetry: () => void): HTMLElement[] {
+	const title = element(doc, 'div', 'font-family:"Motiva Sans",sans-serif;font-size:21px;line-height:23px;color:#fff;', view.title);
+	const lines = ['Версия без DRM', ...view.notes].map((text) => element(doc, 'div', '', text));
+	if (view.retry) lines.push(retryButton(doc, onRetry));
+
+	const bar = element(doc, 'div', 'position:absolute;inset-inline-end:16px;bottom:-17px;display:flex;gap:2px;height:32px;padding:2px;border-radius:2px;background:#000;white-space:nowrap;');
+	if (view.price) {
+		const { now, before, discount } = view.price;
+		if (discount) bar.append(element(doc, 'div', 'padding:0 6px;background:#8b3695;color:#fff;font-size:18px;font-weight:500;line-height:32px;', discount));
+		const prices = element(doc, 'div', 'display:flex;flex-direction:column;justify-content:center;align-items:flex-end;padding:0 8px;color:#fff;font-size:14px;line-height:15px;');
+		if (before) prices.append(element(doc, 's', 'color:#8b929a;font-size:11px;line-height:12px;', before));
+		prices.append(element(doc, 'div', '', now));
+		bar.append(prices);
+	}
+	if (view.link) {
+		const link = element(doc, 'a', 'padding:0 15px;border-radius:1px;background:linear-gradient(to bottom,#a637ae 5%,#7f2a87 95%);color:#fff;font-size:15px;line-height:32px;text-decoration:none;cursor:pointer;', 'Открыть на GOG');
+		link.setAttribute('href', `steam://openurl_external/${view.link}`); // Steam opens it in the system browser
+		bar.append(link);
+	}
+	return [title, ...lines, ...(bar.childElementCount ? [bar] : [])];
+}
+
 /**
- * Looks like Steam's "A member of your Steam Family already owns this game" notice. The values are
- * copied from its .game_purchase_area_owned_by_family, so a renamed class cannot break the block.
+ * Looks like Steam's "A member of your Steam Family already owns this game". The values here and
+ * above are copied from Steam's CSS, so a renamed class cannot break the block.
  */
+function notice(doc: Document, view: View | null, onRetry: () => void): Element[] {
+	const row = element(doc, 'div', 'display:flex;flex-wrap:wrap;gap:0 16px;');
+	row.append(element(doc, 'span', 'margin-inline-end:auto;', view ? view.title : 'GOG: проверяю…'));
+	if (view?.retry) row.append(retryButton(doc, onRetry));
+	const notes = (view?.notes ?? []).map((note) => element(doc, 'div', 'color:#8d9096;', note));
+	return [icon(doc, view && view.kind !== 'sale' ? view.kind : 'loading'), row, ...notes];
+}
+
 export function draw(doc: Document, view: View | null, onRetry: () => void): void {
 	let block = doc.getElementById(BLOCK_ID);
 	if (!block) {
 		block = doc.createElement('div');
 		block.id = BLOCK_ID;
 		block.setAttribute('role', 'status');
-		block.style.cssText = 'position:relative;box-sizing:border-box;min-height:40px;margin-bottom:4px;padding:12px 16px 12px 46px;border-radius:4px;background-color:rgba(0,0,0,.2);color:#acb2b8;font-size:12px;line-height:16px;';
 		if (!insert(doc, block)) return;
 	}
-
-	// textContent only: names and prices come from the network.
-	const row = doc.createElement('div');
-	row.style.cssText = 'display:flex;flex-wrap:wrap;gap:0 16px;';
-	const title = doc.createElement('span');
-	title.textContent = view ? view.title : 'GOG: проверяю…';
-	title.style.cssText = 'margin-inline-end:auto;';
-	row.append(title);
-	block.replaceChildren(icon(doc, view ? view.kind : 'loading'), row);
-	if (!view) return;
-
-	for (const note of view.notes) {
-		const line = doc.createElement('div');
-		line.textContent = note;
-		line.style.cssText = 'color:#8d9096;';
-		block.append(line);
-	}
-	const action = (el: HTMLElement, text: string) => {
-		el.textContent = text;
-		el.style.cssText = 'padding:0;border:0;background:none;color:#66c0f4;font:inherit;text-decoration:underline;cursor:pointer;';
-		row.append(el);
-	};
-	if (view.link) {
-		const link = doc.createElement('a');
-		link.href = `steam://openurl_external/${view.link}`; // Steam opens it in the system browser
-		action(link, 'Открыть на GOG');
-	}
-	if (view.retry) {
-		const button = doc.createElement('button');
-		button.type = 'button';
-		button.addEventListener('click', onRetry);
-		action(button, 'Повторить');
-	}
+	const sale = view?.kind === 'sale';
+	block.style.cssText = sale ? CARD : NOTICE;
+	block.replaceChildren(...(sale ? card(doc, view, onRetry) : notice(doc, view, onRetry)));
 }
 
 type Check = (appid: string) => Promise<unknown>;
