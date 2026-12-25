@@ -4,6 +4,7 @@ local TOKEN = string.rep("t", 43)
 local files, response, last, logs = {}, nil, nil, {}
 
 local function log(_, message) logs[#logs + 1] = message end
+package.preload["api_url"] = function() return "https://x.fly.dev" end
 package.preload["json"] = function() return cjson end
 package.preload["logger"] = function() return { info = log, warn = log, error = log } end
 package.preload["millennium"] = function() return { steam_path = function() return "/steam" end } end
@@ -39,19 +40,15 @@ local function err(raw) return cjson.decode(raw).error end
 
 eq(err(check_game("10")), "not_configured", "no settings")
 eq(last, nil, "no request without settings")
-for _, url in ipairs({ "http://x.fly.dev", "x.fly.dev", "https://x.fly.dev@evil.com", "https://x.fly.dev/path", "" }) do
-    eq(err(save_settings(url, TOKEN)), "bad_url", url)
-end
-eq(err(save_settings("https://x.fly.dev", "")), "need_token", "first save needs a token")
-eq(err(save_settings("https://x.fly.dev", "a\r\nX: y")), "bad_token", "header injection")
-eq(cjson.decode(save_settings(" https://X.fly.dev/ ", TOKEN)).ok, true, "save")
-eq(cjson.decode(save_settings("https://x.fly.dev", "")).ok, true, "empty token keeps the saved one")
-eq(err(save_settings("https://evil.example", "")), "need_token", "a new server needs the token again")
-
-local status = get_status()
-eq(status:find(TOKEN, 1, true), nil, "status hides the token")
-eq(cjson.decode(status).hasToken, true, "hasToken")
-eq(cjson.decode(status).url, "https://x.fly.dev", "url")
+eq(err(save_settings("")), "need_token", "first save needs a token")
+eq(err(save_settings("a\r\nX: y")), "bad_token", "header injection")
+eq(cjson.decode(save_settings(" " .. TOKEN .. " ")).ok, true, "save")
+eq(cjson.decode(save_settings("")).ok, true, "empty token keeps the saved one")
+eq(cjson.decode(get_status()).hasToken, true, "hasToken")
+eq(get_status():find(TOKEN, 1, true), nil, "status hides the token")
+-- Written by 1.4.0 and older, which also asked for the address.
+files["/steam/config/gog-family-library-check/settings.json"] = cjson.encode({ url = "https://old.example", token = TOKEN })
+eq(cjson.decode(get_status()).hasToken, true, "an old file keeps its token")
 
 for _, id in ipairs({ "abc", "1/../x", "0", "12345678901", "" }) do eq(err(check_game(id)), "bad_appid", id) end
 

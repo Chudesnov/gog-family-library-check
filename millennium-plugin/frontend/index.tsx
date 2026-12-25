@@ -8,7 +8,7 @@ declare const SteamClient: { Settings: { GetCurrentLanguage(): Promise<string> }
 
 /** Error codes of the Lua backend. */
 const MESSAGES: Record<string, keyof Texts> = {
-	bad_url: 'bad_url', need_token: 'need_token', bad_token: 'bad_token_format', write_failed: 'write_failed',
+	need_token: 'need_token', bad_token: 'bad_token_format', write_failed: 'write_failed',
 };
 
 // Plain elements: Steam's own controls are looked up in its minified code and break on updates.
@@ -18,7 +18,6 @@ const field = {
 } as const;
 
 function Settings() {
-	const [url, setUrl] = useState('');
 	const [token, setToken] = useState('');
 	const [hasToken, setHasToken] = useState(false);
 	const [message, setMessage] = useState<keyof Texts | null>(null);
@@ -30,9 +29,7 @@ function Settings() {
 		setMessage('noBackend');
 	};
 	const load = async () => {
-		const status = decodeReply(await backend.get_status());
-		setUrl(status.url);
-		setHasToken(status.hasToken);
+		setHasToken(decodeReply(await backend.get_status()).hasToken);
 	};
 	useEffect(() => {
 		load().catch(fail);
@@ -42,7 +39,7 @@ function Settings() {
 	const save = async () => {
 		setMessage('saving');
 		try {
-			const { error } = decodeReply(await backend.save_settings(url, token));
+			const { error } = decodeReply(await backend.save_settings(token));
 			if (error) return setMessage(MESSAGES[error] ?? 'error');
 			setToken('');
 			await load();
@@ -54,10 +51,6 @@ function Settings() {
 
 	return (
 		<div style={{ padding: '8px 0', color: '#c6d4df', fontSize: '14px' }}>
-			<label>
-				URL API
-				<input style={field} type="url" value={url} placeholder="https://….fly.dev" onChange={(e) => setUrl(e.target.value)} />
-			</label>
 			<label>
 				{t.token}
 				<input style={field} type="password" value={token} autoComplete="off" placeholder={hasToken ? t.tokenSaved : ''} onChange={(e) => setToken(e.target.value)} />

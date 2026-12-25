@@ -1,7 +1,7 @@
 [plugin]
 id = "gog-family-library-check"
 name = "GOG Family Library Check"
-version = "1.4.0"
+version = "1.5.0"
 author = "Chudesnov"
 description = "Shows on Steam store pages whether the game is in the family's GOG libraries or on sale at GOG."
 

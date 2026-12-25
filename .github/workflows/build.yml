@@ -1,0 +1,84 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:userscript
+        env:
+          API_URL: https://test.example.com
+
+  plugin:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: millennium-plugin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: millennium-plugin/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y luajit lua-cjson
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        env:
+          API_URL: https://test.example.com
+
+  # Puts the built userscript and plugin on the `dist` branch, which holds nothing else.
+  # A branch and not a release: Safari on iOS downloads release files instead of opening them.
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [api, plugin]
+    runs-on: ubuntu-latest
+    concurrency: publish
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm ci
+        working-directory: millennium-plugin
+      - name: Build
+        env:
+          API_URL: ${{ secrets.API_URL }}
+        run: |
+          npm run build:userscript
+          npm run build --prefix millennium-plugin
+          cd millennium-plugin/dist
+          zip -r ../../dist/gog-family-library-check-millennium.zip gog-family-library-check
+      - name: Publish
+        working-directory: dist
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git init -q -b dist
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "Build of $GITHUB_SHA"
+          git push -q --force "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY.git" dist

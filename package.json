@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/main.ts",
     "test": "node --test 'test/*.test.ts'",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "build:userscript": "node scripts/build-userscript.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",

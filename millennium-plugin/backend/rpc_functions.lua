@@ -1,6 +1,7 @@
 --- Functions callable from the store page and the settings panel.
 --- None of them returns the token.
 
+local api_url  = require("api_url")
 local http     = require("http")
 local json     = require("json")
 local logger   = require("logger")
@@ -21,10 +22,10 @@ function check_game(appid)
     if not appid:match("^[1-9]%d*$") or #appid > 10 then return failure("bad_appid") end
 
     local config = settings.load()
-    if not config.url or not config.token then return failure("not_configured") end
+    if not config.token then return failure("not_configured") end
 
     -- pcall: an exception must not reach the page or the log with request details.
-    local ok, res = pcall(http.get, config.url .. "/v1/steam/" .. appid, {
+    local ok, res = pcall(http.get, api_url .. "/v1/steam/" .. appid, {
         headers = { Authorization = "Bearer " .. config.token },
         timeout = TIMEOUT_SECONDS,
         follow_redirects = false,
@@ -44,20 +45,19 @@ function check_game(appid)
 end
 
 ---@ffi
---- {"url": string, "hasToken": boolean}
+--- {"hasToken": boolean}
 ---@return string
 function get_status()
     local config = settings.load()
-    return json.encode({ url = config.url or "", hasToken = config.token ~= nil })
+    return json.encode({ hasToken = config.token ~= nil })
 end
 
 ---@ffi
 --- {"ok": true} or {"error": code}
----@param url string
 ---@param token string empty keeps the saved one
 ---@return string
-function save_settings(url, token)
-    local err = settings.save(url, token)
+function save_settings(token)
+    local err = settings.save(token)
     if err then return failure(err) end
     return json.encode({ ok = true })
 end
