@@ -51,9 +51,9 @@
 
 1. Закройте Steam, скачайте установщик со страницы [Millennium](https://docs.steambrew.app/users/getting-started/installation) и запустите его.
 2. Распакуйте `gog-family-library-check.star` из zip в `C:\Program Files (x86)\Steam\millennium\plugins\`. Сам `.star` распаковывать не нужно.
-3. Запустите Steam. В меню Steam слева вверху откройте Millennium → Plugins и включите GOG Family Library Check.
+3. Запустите Steam. В меню Steam слева вверху откройте Millennium → Plugins включите GOG Family Library Check, нажмите «Сохранить» и согласитесь на перезагрузку.
 
-**Настройка.** В настройках плагина введите URL API и свой токен, тот же, что в userscript, и сохраните. Они лежат открытым текстом в `Steam\config\gog-family-library-check\settings.json`. Страница магазина токен не получает. При смене URL токен нужно ввести заново.
+**Настройка.** Millennium → Plugins → стрелка вниз справа от плагина → «Настроить» (или Ctrl+2 в главном окне Steam). Введите URL API и свой токен, тот же, что в userscript, и сохраните. Они лежат открытым текстом в `Steam\config\gog-family-library-check\settings.json`. Страница магазина токен не получает. При смене URL токен нужно ввести заново.
 
 | Блок | Значение |
 |---|---|
