@@ -2,7 +2,7 @@ import { langOf, TEXTS } from '../shared/texts';
 import { toView, unknownView, type View } from '../shared/view';
 
 export const BLOCK_ID = 'gog-family-library-check';
-export const TIMEOUT_MS = 5000;
+export const TIMEOUT_MS = 10_000;
 /** 16px icons drawn here, so nothing is loaded and Steam's own files are not relied on. */
 const ICONS: Record<Exclude<View['kind'], 'sale'> | 'family' | 'loading', { color: string; path: string; solid?: true }> = {
 	family: { color: '#bfbfbf', solid: true, path: 'M8 3.4a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM4.2 14.5c0-3.6 1.5-5.8 3.8-5.8s3.8 2.2 3.8 5.8zM3 1.8A1.7 1.7 0 1 1 3 5.2 1.7 1.7 0 0 1 3 1.8zM0 11.4C0 8.2 1.1 6.3 3 6.3c.8 0 1.5.3 2 .9-1.2 1-1.9 2.5-2.1 4.2zM13 1.8a1.7 1.7 0 1 1 0 3.4 1.7 1.7 0 0 1 0-3.4zM16 11.4c0-3.2-1.1-5.1-3-5.1-.8 0-1.5.3-2 .9 1.2 1 1.9 2.5 2.1 4.2z' },

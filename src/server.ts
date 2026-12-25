@@ -8,7 +8,7 @@ export type Users = Record<Slot, { name: string; token: string }>;
 
 export const MAX_BODY_BYTES = 512 * 1024;
 export const MAX_IDS = 20_000;
-// The Steam plugin gives up after 5 s; the lookup itself goes on and fills the cache.
+// The Steam plugin gives up after 10 s, a cold start included; the lookup itself goes on and fills the cache.
 export const LOOKUP_DEADLINE_MS = 3500;
 
 class HttpError extends Error {
