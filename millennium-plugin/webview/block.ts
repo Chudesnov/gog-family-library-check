@@ -65,17 +65,17 @@ export function draw(doc: Document, view: View | null, onRetry: () => void): voi
 
 type Check = (appid: string) => Promise<unknown>;
 
-/** Resolves to the block's text, or null if there is no block. */
-export async function run(doc: Document, url: string, check: Check, timeoutMs = TIMEOUT_MS): Promise<string | null> {
+/** Resolves to the kind of answer shown, or null if there is no block. */
+export async function run(doc: Document, url: string, check: Check, timeoutMs = TIMEOUT_MS): Promise<View['kind'] | null> {
 	const appid = appIdOf(url);
-	const text = () => [...(doc.getElementById(BLOCK_ID)?.children ?? [])].map((el) => el.textContent).join(' | ') || null;
+	const shown = (kind: View['kind']) => (doc.getElementById(BLOCK_ID) ? kind : null);
 	if (!appid) return null;
 	if (isExtra(doc)) {
 		draw(doc, unknownView('not_a_game'), () => {});
-		return text();
+		return shown('unknown');
 	}
 
-	const attempt = async (first: boolean): Promise<void> => {
+	const attempt = async (first: boolean): Promise<View['kind']> => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const late = new Promise<View>((resolve) => {
 			timer = setTimeout(() => resolve(unknownView('timeout')), timeoutMs);
@@ -91,8 +91,8 @@ export async function run(doc: Document, url: string, check: Check, timeoutMs = 
 			draw(doc, null, () => {});
 			void attempt(false);
 		});
+		return view.kind;
 	};
 	draw(doc, null, () => {});
-	await attempt(true);
-	return text();
+	return shown(await attempt(true));
 }

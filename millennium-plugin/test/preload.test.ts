@@ -16,5 +16,5 @@ it('works inside a frame, as the Steam client may show the store, and leaves a t
 	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 	await main();
 	expect(document.getElementById(BLOCK_ID)!.textContent).toBe('Уже есть на GOG: у Лизы');
-	expect(log.mock.calls.flat()).toEqual(['app 1336490: started in a frame', 'app 1336490: Уже есть на GOG: у Лизы']);
+	expect(log.mock.calls.flat()).toEqual(['app 1336490: started in a frame', 'app 1336490: owned']);
 });

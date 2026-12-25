@@ -5,6 +5,7 @@ export default async function main(): Promise<void> {
 	const appid = appIdOf(location.href);
 	if (!appid) return;
 	// console goes to Millennium's Logs; without this a missing block leaves no trace.
+	// ASCII only: the Logs panel garbles anything else.
 	console.log(`app ${appid}: started${window.top === window ? '' : ' in a frame'}`);
 	try {
 		if (document.readyState === 'loading') {
