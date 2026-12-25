@@ -63,7 +63,7 @@ export function draw(doc: Document, view: View | null, onRetry: () => void): voi
 	}
 }
 
-type Check = (appid: string) => Promise<string>;
+type Check = (appid: string) => Promise<unknown>;
 
 export async function run(doc: Document, url: string, check: Check, timeoutMs = TIMEOUT_MS): Promise<void> {
 	const appid = appIdOf(url);

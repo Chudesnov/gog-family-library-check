@@ -20,7 +20,7 @@ it('reads the appid only on app pages', () => {
 });
 
 it('puts the block above the purchase box and leaves the box alone', async () => {
-	await run(document, URL_, async () => SALE);
+	await run(document, URL_, async () => JSON.parse(SALE)); // Millennium hands over an object
 	expect(block().nextElementSibling?.id).toBe('game_area_purchase');
 	expect(document.getElementById('buy')).toBeTruthy();
 	expect(block().querySelector('a')!.getAttribute('href')).toBe('steam://openurl_external/https://www.gog.com/en/game/cyberpunk_2077');

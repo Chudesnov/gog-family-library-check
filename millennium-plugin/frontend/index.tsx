@@ -1,5 +1,6 @@
 import { definePlugin } from 'millennium';
 import React, { useEffect, useState } from 'react';
+import { decodeReply } from '../shared/reply';
 
 const MESSAGES: Record<string, string> = {
 	bad_url: 'Нужен адрес вида https://имя.fly.dev',
@@ -20,25 +21,29 @@ function Settings() {
 	const [hasToken, setHasToken] = useState(false);
 	const [message, setMessage] = useState('');
 
+	const fail = (err: unknown) => {
+		console.error('settings', err); // shown in Millennium's Logs
+		setMessage('Бэкенд плагина не отвечает, подробности в логах Millennium');
+	};
 	const load = async () => {
-		const status = JSON.parse(await backend.get_status());
+		const status = decodeReply(await backend.get_status());
 		setUrl(status.url);
 		setHasToken(status.hasToken);
 	};
 	useEffect(() => {
-		load().catch(() => setMessage('Бэкенд плагина не отвечает'));
+		load().catch(fail);
 	}, []);
 
 	const save = async () => {
 		setMessage('Сохраняю…');
 		try {
-			const { error } = JSON.parse(await backend.save_settings(url, token));
+			const { error } = decodeReply(await backend.save_settings(url, token));
 			if (error) return setMessage(MESSAGES[error] ?? 'Ошибка');
 			setToken('');
 			await load();
 			setMessage('Сохранено. Обновите страницу магазина');
-		} catch {
-			setMessage('Бэкенд плагина не отвечает');
+		} catch (err) {
+			fail(err);
 		}
 	};
 

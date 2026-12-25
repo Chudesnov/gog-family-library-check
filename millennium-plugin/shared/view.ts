@@ -1,5 +1,7 @@
 /** Turns the API's answer into what the block says. No DOM, no network. */
 
+import { decodeReply } from './reply';
+
 export interface Answer {
 	match: 'found' | 'not_found' | 'unknown';
 	reason: string | null;
@@ -82,11 +84,10 @@ const oneOf = (value: unknown, options: unknown[]) => options.includes(value);
 export function toView(raw: unknown, now = Date.now()): View {
 	let data: Answer & { error?: string };
 	try {
-		data = JSON.parse(raw as string);
+		data = decodeReply(raw) as typeof data;
 	} catch {
 		return unknownView('api');
 	}
-	if (typeof data !== 'object' || data === null) return unknownView('api');
 	if (data.error) return unknownView(data.error);
 	if (
 		!oneOf(data.match, ['found', 'not_found', 'unknown']) ||

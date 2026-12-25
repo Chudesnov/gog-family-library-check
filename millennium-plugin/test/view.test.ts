@@ -31,6 +31,11 @@ describe('toView', () => {
 		const bad = [undefined, null, '', 'nope', 'null', '[]', '{}', '{"error":"network"}', '{"error":"surprise"}', answer({ match: 'x' }), answer({ ownedByMe: undefined }), answer({ match: 'unknown', reason: 'timeout' }), answer({ store: 'unknown' })];
 		for (const raw of bad) expect(toView(raw, NOW).kind).toBe('unknown');
 	});
+	it('accepts a reply that Millennium has already parsed', () => {
+		expect(toView(JSON.parse(answer()), NOW)).toEqual(view());
+		expect(toView({ error: 'not_configured' }, NOW).notes[0]).toMatch(/настройках/);
+		for (const raw of [[], {}, 5, true]) expect(toView(raw, NOW).kind).toBe('unknown');
+	});
 	it('mentions missing and stale libraries', () => {
 		expect(view({ ownedByMe: null, myUpdatedAt: null }).notes).toEqual(['Ваша библиотека: не загружена']);
 		expect(view({ partnerUpdatedAt: '2026-12-14T12:00:00Z' }).notes).toEqual(['Библиотека Анны: данные устарели, 10 дн. назад']);
