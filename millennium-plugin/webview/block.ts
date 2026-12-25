@@ -65,10 +65,15 @@ export function draw(doc: Document, view: View | null, onRetry: () => void): voi
 
 type Check = (appid: string) => Promise<unknown>;
 
-export async function run(doc: Document, url: string, check: Check, timeoutMs = TIMEOUT_MS): Promise<void> {
+/** Resolves to the block's text, or null if there is no block. */
+export async function run(doc: Document, url: string, check: Check, timeoutMs = TIMEOUT_MS): Promise<string | null> {
 	const appid = appIdOf(url);
-	if (!appid) return;
-	if (isExtra(doc)) return draw(doc, unknownView('not_a_game'), () => {});
+	const text = () => [...(doc.getElementById(BLOCK_ID)?.children ?? [])].map((el) => el.textContent).join(' | ') || null;
+	if (!appid) return null;
+	if (isExtra(doc)) {
+		draw(doc, unknownView('not_a_game'), () => {});
+		return text();
+	}
 
 	const attempt = async (first: boolean) => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -88,4 +93,5 @@ export async function run(doc: Document, url: string, check: Check, timeoutMs = 
 	};
 	draw(doc, null, () => {});
 	await attempt(true);
+	return text();
 }
