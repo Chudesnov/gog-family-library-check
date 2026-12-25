@@ -19,9 +19,10 @@ it('reads the appid only on app pages', () => {
 	for (const url of ['https://store.steampowered.com/bundle/10/', 'https://store.steampowered.com/', 'https://steamcommunity.com/app/10', 'https://store.steampowered.com/app/10x']) expect(appIdOf(url)).toBe(null);
 });
 
-it('puts the block above the purchase box and leaves the box alone', async () => {
+it('puts the block first in the purchase area and leaves the rest alone', async () => {
 	await run(document, URL_, async () => JSON.parse(SALE)); // Millennium hands over an object
-	expect(block().nextElementSibling?.id).toBe('game_area_purchase');
+	expect(block().parentElement?.id).toBe('game_area_purchase');
+	expect(block().nextElementSibling?.id).toBe('buy');
 	expect(document.getElementById('buy')).toBeTruthy();
 	expect(block().querySelector('a')!.getAttribute('href')).toBe('steam://openurl_external/https://www.gog.com/en/game/cyberpunk_2077');
 	expect(block().querySelector('img')).toBe(null);
@@ -66,4 +67,12 @@ it('DLC and soundtrack pages are "unknown" without a request', async () => {
 	await run(document, URL_, check);
 	expect(check).not.toHaveBeenCalled();
 	expect(block().textContent).toContain('неизвестно');
+});
+
+it('falls back to a neighbour, and draws nothing without one', async () => {
+	document.body.innerHTML = '<div class="game_area_comingsoon"></div>';
+	expect(await run(document, URL_, async () => SALE)).toBe('sale');
+	expect(block().nextElementSibling?.className).toBe('game_area_comingsoon');
+	document.body.innerHTML = '<p></p>';
+	expect(await run(document, URL_, async () => SALE)).toBe(null);
 });

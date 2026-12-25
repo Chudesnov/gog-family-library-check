@@ -2,7 +2,14 @@ import { toView, unknownView, type View } from '../shared/view';
 
 export const BLOCK_ID = 'gog-family-library-check';
 export const TIMEOUT_MS = 5000;
-const COLORS: Record<View['kind'], string> = { owned: '#a4d007', sale: '#66c0f4', none: '#8f98a0', unknown: '#d9a441' };
+/** 16px icons drawn here, so nothing is loaded and Steam's own files are not relied on. */
+const ICONS: Record<View['kind'] | 'loading', { color: string; path: string }> = {
+	owned: { color: '#a3cf06', path: 'M2.5 8.5l3.5 3.5 7.5-8' },
+	sale: { color: '#acb2b8', path: 'M2 2h5.5L14 8.5 8.5 14 2 7.5zM5 5h.01' },
+	none: { color: '#acb2b8', path: 'M3 3l10 10M13 3L3 13' },
+	unknown: { color: '#d9a441', path: 'M5 5.5a3 3 0 1 1 4 2.8c-.7.3-1 .8-1 1.7M8 13.5h.01' },
+	loading: { color: '#acb2b8', path: 'M3 8h.01M8 8h.01M13 8h.01' },
+};
 
 export const appIdOf = (url: string) =>
 	/^https:\/\/store\.steampowered\.com\/app\/([1-9]\d*)(?:[/?#]|$)/.exec(url)?.[1] ?? null;
@@ -10,45 +17,66 @@ export const appIdOf = (url: string) =>
 /** Steam marks DLC, soundtrack and similar pages with a bubble above the title. */
 const isExtra = (doc: Document) => doc.querySelector('.game_area_bubble, .game_area_dlc_bubble, .game_area_soundtrack_bubble') !== null;
 
-/** The first purchase box; pages without one (free, unreleased, delisted) fall back to neighbours. */
-function findSpot(doc: Document): { parent: Element; before: Element | null } | null {
-	for (const selector of ['#game_area_purchase', '.game_area_purchase', '.game_area_purchase_game_wrapper', '.game_area_comingsoon', '#game_area_description']) {
-		const el = doc.querySelector(selector);
-		if (el?.parentElement) return { parent: el.parentElement, before: el };
+/** Inside the purchase area, where Steam puts its own notices; pages without one fall back to neighbours. */
+function insert(doc: Document, block: HTMLElement): boolean {
+	const area = doc.querySelector('#game_area_purchase, .game_area_purchase');
+	if (area) {
+		area.prepend(block);
+		return true;
 	}
-	return null;
+	const neighbour = doc.querySelector('.game_area_purchase_game_wrapper') ?? doc.querySelector('.game_area_comingsoon') ?? doc.querySelector('#game_area_description');
+	neighbour?.before(block);
+	return !!neighbour;
 }
 
+function icon(doc: Document, kind: keyof typeof ICONS): Element {
+	const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+	const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+	const attributes = {
+		viewBox: '0 0 16 16', width: '16', height: '16', fill: 'none', stroke: ICONS[kind].color,
+		'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true',
+	};
+	for (const [name, value] of Object.entries(attributes)) svg.setAttribute(name, value);
+	svg.style.cssText = 'position:absolute;inset-inline-start:15px;top:12px;';
+	path.setAttribute('d', ICONS[kind].path);
+	svg.append(path);
+	return svg;
+}
+
+/**
+ * Looks like Steam's "A member of your Steam Family already owns this game" notice. The values are
+ * copied from its .game_purchase_area_owned_by_family, so a renamed class cannot break the block.
+ */
 export function draw(doc: Document, view: View | null, onRetry: () => void): void {
 	let block = doc.getElementById(BLOCK_ID);
 	if (!block) {
-		const spot = findSpot(doc);
-		if (!spot) return;
 		block = doc.createElement('div');
 		block.id = BLOCK_ID;
 		block.setAttribute('role', 'status');
-		spot.parent.insertBefore(block, spot.before);
+		block.style.cssText = 'position:relative;box-sizing:border-box;min-height:40px;margin-bottom:4px;padding:12px 16px 12px 46px;border-radius:4px;background-color:rgba(0,0,0,.2);color:#acb2b8;font-size:12px;line-height:16px;';
+		if (!insert(doc, block)) return;
 	}
-	const color = view ? COLORS[view.kind] : COLORS.none;
-	block.style.cssText = `margin:0 0 16px;padding:12px 16px;border-left:4px solid ${color};border-radius:2px;background:rgba(0,0,0,.35);color:#c6d4df;font-size:14px;line-height:1.4;`;
 
 	// textContent only: names and prices come from the network.
-	const title = doc.createElement('div');
+	const row = doc.createElement('div');
+	row.style.cssText = 'display:flex;flex-wrap:wrap;gap:0 16px;';
+	const title = doc.createElement('span');
 	title.textContent = view ? view.title : 'GOG: проверяю…';
-	title.style.cssText = `font-size:16px;color:${color};`;
-	block.replaceChildren(title);
+	title.style.cssText = 'margin-inline-end:auto;';
+	row.append(title);
+	block.replaceChildren(icon(doc, view ? view.kind : 'loading'), row);
 	if (!view) return;
 
 	for (const note of view.notes) {
 		const line = doc.createElement('div');
 		line.textContent = note;
-		line.style.cssText = 'font-size:12px;color:#8f98a0;';
+		line.style.cssText = 'color:#8d9096;';
 		block.append(line);
 	}
 	const action = (el: HTMLElement, text: string) => {
 		el.textContent = text;
-		el.style.cssText = 'display:inline-block;margin:8px 16px 0 0;padding:0;border:0;background:none;color:#66c0f4;font:inherit;text-decoration:underline;cursor:pointer;';
-		block!.append(el);
+		el.style.cssText = 'padding:0;border:0;background:none;color:#66c0f4;font:inherit;text-decoration:underline;cursor:pointer;';
+		row.append(el);
 	};
 	if (view.link) {
 		const link = doc.createElement('a');
