@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GOG Family Library Check
 // @namespace    gog-family-library-check
-// @version      1.5.0
+// @version      1.6.0
 // @description  Shows on GOG which games the other family member already owns
 // @description:ru  Показывает на GOG, какие игры уже есть у второго члена семьи
 // @match        https://www.gog.com/*
@@ -11,12 +11,15 @@
 // @grant        GM.getValue
 // @grant        GM.setValue
 // @grant        GM.xmlHttpRequest
-// @connect      fly.dev
+// @connect      __API_HOST__
+// @updateURL    https://chudesnov.github.io/gog-family-library-check/gog-family-library-check.user.js
+// @downloadURL  https://chudesnov.github.io/gog-family-library-check/gog-family-library-check.user.js
 // ==/UserScript==
 
 (async () => {
   'use strict';
 
+  const API_URL = '__API_URL__'; // the build puts the address here, see scripts/
   const HOUR = 3600e3;
   const DAY = 24 * HOUR;
   const STALE_AFTER = 7 * DAY;
@@ -25,7 +28,7 @@
   // --- state (GM storage is the source of truth, `state` is this tab's copy) ---
 
   const DEFAULTS = {
-    config: null, // { url, token }
+    config: null, // { token }
     partner: null, // { name, ids, updatedAt, etag, fetchedAt }
     partnerTry: { at: 0, error: null },
     syncTry: { at: 0, okAt: 0, count: 0, error: null },
@@ -61,7 +64,7 @@
       notSent: '{n}: list not sent yet', stale: '{n}: data is out of date ({d})', incomplete: 'Labels incomplete. {x}',
       token: 'Token', tokenSaved: 'saved, type to replace', save: 'Save', sync: 'Sync now',
       syncing: 'Syncing…', done: 'Done', partly: 'Something failed, see above',
-      needConfig: 'Save the URL and token first', needHttps: 'An https:// address is required', needToken: 'Enter the token',
+      needToken: 'Enter the token',
       partnerInfo: '{n}: {c}, updated {d}.', ownInfo: 'My list: {c}, sent {d}.', ownNone: 'My list has not been sent yet.', error: 'Error: {x}.',
       apiDown: 'API unavailable', apiTimeout: 'API timed out', apiToken: 'API rejected the token', apiStatus: 'API error {x}', apiBad: 'unexpected API response',
       gogDown: 'GOG unavailable', gogLogin: 'not signed in to GOG', gogStatus: 'GOG error {x}', gogBad: 'unexpected GOG response', gogEmpty: 'GOG returned an empty list',
@@ -77,7 +80,7 @@
       notSent: 'у {n} список ещё не отправлен', stale: 'данные {n} устарели ({d})', incomplete: 'Метки неполные: {x}',
       token: 'Токен', tokenSaved: 'сохранён, введите для замены', save: 'Сохранить', sync: 'Синхронизировать сейчас',
       syncing: 'Синхронизирую…', done: 'Готово', partly: 'Не всё получилось, подробности выше',
-      needConfig: 'Сначала сохраните URL и токен', needHttps: 'Нужен адрес https://', needToken: 'Введите токен',
+      needToken: 'Введите токен',
       partnerInfo: 'У {n}: {c}, обновлено {d}.', ownInfo: 'Мой список: {c}, отправлен {d}.', ownNone: 'Мой список ещё не отправлен.', error: 'Ошибка: {x}.',
       apiDown: 'API недоступен', apiTimeout: 'API не ответил вовремя', apiToken: 'API не принял токен', apiStatus: 'ошибка API {x}', apiBad: 'непонятный ответ API',
       gogDown: 'GOG недоступен', gogLogin: 'вы не вошли в GOG', gogStatus: 'ошибка GOG {x}', gogBad: 'непонятный ответ GOG', gogEmpty: 'GOG вернул пустой список',
@@ -93,7 +96,7 @@
       notSent: '{n}: Liste noch nicht gesendet', stale: '{n}: Daten sind veraltet ({d})', incomplete: 'Markierungen unvollständig. {x}',
       token: 'Token', tokenSaved: 'gespeichert, zum Ersetzen eingeben', save: 'Speichern', sync: 'Jetzt synchronisieren',
       syncing: 'Wird synchronisiert…', done: 'Fertig', partly: 'Etwas ist fehlgeschlagen, siehe oben',
-      needConfig: 'Zuerst URL und Token speichern', needHttps: 'Eine https://-Adresse ist erforderlich', needToken: 'Token eingeben',
+      needToken: 'Token eingeben',
       partnerInfo: '{n}: {c}, aktualisiert {d}.', ownInfo: 'Meine Liste: {c}, gesendet {d}.', ownNone: 'Meine Liste wurde noch nicht gesendet.', error: 'Fehler: {x}.',
       apiDown: 'API nicht erreichbar', apiTimeout: 'Zeitüberschreitung der API', apiToken: 'API hat das Token abgelehnt', apiStatus: 'API-Fehler {x}', apiBad: 'unerwartete API-Antwort',
       gogDown: 'GOG nicht erreichbar', gogLogin: 'nicht bei GOG angemeldet', gogStatus: 'GOG-Fehler {x}', gogBad: 'unerwartete GOG-Antwort', gogEmpty: 'GOG hat eine leere Liste geliefert',
@@ -109,7 +112,7 @@
       notSent: '{n}: lista nie została jeszcze wysłana', stale: '{n}: dane są nieaktualne ({d})', incomplete: 'Oznaczenia niepełne. {x}',
       token: 'Token', tokenSaved: 'zapisany, wpisz, aby zmienić', save: 'Zapisz', sync: 'Synchronizuj teraz',
       syncing: 'Synchronizowanie…', done: 'Gotowe', partly: 'Coś się nie udało, szczegóły powyżej',
-      needConfig: 'Najpierw zapisz URL i token', needHttps: 'Wymagany jest adres https://', needToken: 'Wpisz token',
+      needToken: 'Wpisz token',
       partnerInfo: '{n}: {c}, zaktualizowano {d}.', ownInfo: 'Moja lista: {c}, wysłano {d}.', ownNone: 'Moja lista nie została jeszcze wysłana.', error: 'Błąd: {x}.',
       apiDown: 'API niedostępne', apiTimeout: 'API nie odpowiedziało na czas', apiToken: 'API odrzuciło token', apiStatus: 'błąd API {x}', apiBad: 'nieoczekiwana odpowiedź API',
       gogDown: 'GOG niedostępny', gogLogin: 'brak zalogowania w GOG', gogStatus: 'błąd GOG {x}', gogBad: 'nieoczekiwana odpowiedź GOG', gogEmpty: 'GOG zwrócił pustą listę',
@@ -125,7 +128,7 @@
       notSent: '{n} : liste pas encore envoyée', stale: '{n} : données obsolètes ({d})', incomplete: 'Étiquettes incomplètes. {x}',
       token: 'Jeton', tokenSaved: 'enregistré, saisir pour remplacer', save: 'Enregistrer', sync: 'Synchroniser',
       syncing: 'Synchronisation…', done: 'Terminé', partly: 'Une erreur est survenue, voir ci-dessus',
-      needConfig: 'Enregistrez d’abord l’URL et le jeton', needHttps: 'Une adresse https:// est requise', needToken: 'Saisissez le jeton',
+      needToken: 'Saisissez le jeton',
       partnerInfo: '{n} : {c}, mise à jour {d}.', ownInfo: 'Ma liste : {c}, envoyée {d}.', ownNone: 'Ma liste n’a pas encore été envoyée.', error: 'Erreur : {x}.',
       apiDown: 'API indisponible', apiTimeout: 'délai de l’API dépassé', apiToken: 'jeton refusé par l’API', apiStatus: 'erreur API {x}', apiBad: 'réponse inattendue de l’API',
       gogDown: 'GOG indisponible', gogLogin: 'non connecté à GOG', gogStatus: 'erreur GOG {x}', gogBad: 'réponse inattendue de GOG', gogEmpty: 'GOG a renvoyé une liste vide',
@@ -141,7 +144,7 @@
       notSent: '{n}: lista aún no enviada', stale: '{n}: datos desactualizados ({d})', incomplete: 'Etiquetas incompletas. {x}',
       token: 'Token', tokenSaved: 'guardado, escribe para reemplazarlo', save: 'Guardar', sync: 'Sincronizar ahora',
       syncing: 'Sincronizando…', done: 'Listo', partly: 'Algo ha fallado, consulta arriba',
-      needConfig: 'Primero guarda la URL y el token', needHttps: 'Se necesita una dirección https://', needToken: 'Introduce el token',
+      needToken: 'Introduce el token',
       partnerInfo: '{n}: {c}, actualizado {d}.', ownInfo: 'Mi lista: {c}, enviada {d}.', ownNone: 'Mi lista aún no se ha enviado.', error: 'Error: {x}.',
       apiDown: 'API no disponible', apiTimeout: 'la API no respondió a tiempo', apiToken: 'la API rechazó el token', apiStatus: 'error de la API {x}', apiBad: 'respuesta inesperada de la API',
       gogDown: 'GOG no disponible', gogLogin: 'sin sesión iniciada en GOG', gogStatus: 'error de GOG {x}', gogBad: 'respuesta inesperada de GOG', gogEmpty: 'GOG devolvió una lista vacía',
@@ -157,7 +160,7 @@
       notSent: '{n}：列表尚未发送', stale: '{n}：数据已过期（{d}）', incomplete: '标记不完整：{x}',
       token: '令牌', tokenSaved: '已保存，输入可替换', save: '保存', sync: '立即同步',
       syncing: '正在同步…', done: '完成', partly: '部分操作失败，详见上方',
-      needConfig: '请先保存 URL 和令牌', needHttps: '需要 https:// 地址', needToken: '请输入令牌',
+      needToken: '请输入令牌',
       partnerInfo: '{n}：{c}，更新于{d}。', ownInfo: '我的列表：{c}，发送于{d}。', ownNone: '我的列表尚未发送。', error: '错误：{x}。',
       apiDown: 'API 不可用', apiTimeout: 'API 响应超时', apiToken: 'API 拒绝了令牌', apiStatus: 'API 错误 {x}', apiBad: 'API 响应异常',
       gogDown: 'GOG 不可用', gogLogin: '未登录 GOG', gogStatus: 'GOG 错误 {x}', gogBad: 'GOG 响应异常', gogEmpty: 'GOG 返回了空列表',
@@ -234,11 +237,11 @@
   // --- network ---
 
   function api(method, path, { headers = {}, body } = {}) {
-    const { url, token } = state.config;
+    const { token } = state.config;
     return new Promise((resolve, reject) => {
       const request = GM.xmlHttpRequest({
         method,
-        url: url + path,
+        url: API_URL + path,
         headers: { Authorization: `Bearer ${token}`, ...headers },
         data: body,
         timeout: 30e3, // the Fly machine may need a cold start
@@ -639,7 +642,6 @@
       <form class="panel" autocomplete="off">
         <p class="partner"></p>
         <p class="own"></p>
-        <label>URL API<input name="url" type="url" inputmode="url" autocapitalize="off" placeholder="https://….fly.dev" required></label>
         <label>${t('token')}<input name="token" type="password" autocapitalize="off" autocomplete="off"></label>
         <p class="message" role="status"></p>
         <div class="row">
@@ -648,13 +650,12 @@
         </div>
       </form>`;
     for (const name of ['panel', 'partner', 'own', 'message', 'sync']) ui[name] = root.querySelector(`.${name}`);
-    const { url, token } = ui.panel.elements;
+    const { token } = ui.panel.elements;
 
     const open = (shown) => {
       ui.host.hidden = !shown;
       ui.entry.setAttribute('aria-expanded', String(shown));
       if (!shown) return;
-      url.value = state.config?.url ?? '';
       token.value = '';
       token.placeholder = state.config ? t('tokenSaved') : '';
       ui.message.textContent = '';
@@ -679,22 +680,17 @@
     for (const el of [ui.entry, ui.host]) el.addEventListener('click', (e) => e.stopPropagation());
     ui.sync.addEventListener('click', () => {
       if (state.config) return syncAll();
-      ui.message.textContent = t('needConfig');
+      ui.message.textContent = t('needToken');
     });
     ui.panel.addEventListener('submit', async (e) => {
       e.preventDefault();
       const nextToken = token.value.trim() || state.config?.token;
-      let nextUrl;
-      try {
-        nextUrl = new URL(url.value.trim());
-      } catch {}
-      if (nextUrl?.protocol !== 'https:') return void (ui.message.textContent = t('needHttps'));
       if (!nextToken) return void (ui.message.textContent = t('needToken'));
-      if (nextUrl.origin !== state.config?.url || nextToken !== state.config?.token) {
-        // Another account or server: cached data no longer applies.
+      if (nextToken !== state.config?.token) {
+        // Another account: cached data no longer applies.
         for (const key of ['partner', 'partnerTry', 'syncTry']) await save(key, structuredClone(DEFAULTS[key]));
       }
-      await save('config', { url: nextUrl.origin, token: nextToken });
+      await save('config', { token: nextToken });
       token.value = '';
       token.placeholder = t('tokenSaved');
       await syncAll();
