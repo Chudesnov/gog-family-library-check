@@ -10,6 +10,7 @@ const answer = {
 
 it('works inside a frame, as the Steam client may show the store, and leaves a trace in the log', async () => {
 	(window as any).happyDOM.setURL('https://store.steampowered.com/app/1336490/Against_the_Storm/');
+	document.documentElement.lang = 'ru';
 	document.body.innerHTML = '<div><div id="game_area_purchase"></div></div>';
 	vi.spyOn(window, 'top', 'get').mockReturnValue({} as Window);
 	vi.stubGlobal('backend', { check_game: async () => answer });

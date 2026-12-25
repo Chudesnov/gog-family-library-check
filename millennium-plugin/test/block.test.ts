@@ -10,6 +10,7 @@ const SALE = JSON.stringify({
 const block = () => document.getElementById(BLOCK_ID)!;
 
 beforeEach(() => {
+	document.documentElement.lang = 'ru';
 	document.body.innerHTML = '<div id="col"><div id="game_area_purchase"><button id="buy">Buy</button></div></div>';
 });
 
@@ -76,4 +77,16 @@ it('falls back to a neighbour, and draws nothing without one', async () => {
 	expect(block().nextElementSibling?.className).toBe('game_area_comingsoon');
 	document.body.innerHTML = '<p></p>';
 	expect(await run(document, URL_, async () => SALE)).toBe(null);
+});
+
+it('speaks the language of the page', async () => {
+	document.documentElement.lang = 'en';
+	await run(document, URL_, async () => SALE);
+	for (const text of ['Buy ', 'DRM-free version', 'Open on GOG']) expect(block().textContent).toContain(text);
+	expect(block().textContent).not.toMatch(/[а-яё]/i);
+	document.documentElement.lang = 'cs';
+	document.getElementById(BLOCK_ID)!.remove();
+	await run(document, URL_, async () => '{"error":"network"}');
+	expect(block().textContent).toContain('API unavailable');
+	expect(block().lang).toBe('en');
 });

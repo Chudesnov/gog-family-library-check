@@ -1,12 +1,14 @@
 import { definePlugin } from 'millennium';
 import React, { useEffect, useState } from 'react';
 import { decodeReply } from '../shared/reply';
+import { langOfClient, TEXTS, type Lang, type Texts } from '../shared/texts';
 
-const MESSAGES: Record<string, string> = {
-	bad_url: 'Нужен адрес вида https://имя.fly.dev',
-	need_token: 'Введите токен',
-	bad_token: 'В токене недопустимые символы',
-	write_failed: 'Не удалось записать файл настроек',
+/** The settings live in the client, not on a store page. Millennium's Lua API has no locale, the client does. */
+declare const SteamClient: { Settings: { GetCurrentLanguage(): Promise<string> } };
+
+/** Error codes of the Lua backend. */
+const MESSAGES: Record<string, keyof Texts> = {
+	bad_url: 'bad_url', need_token: 'need_token', bad_token: 'bad_token_format', write_failed: 'write_failed',
 };
 
 // Plain elements: Steam's own controls are looked up in its minified code and break on updates.
@@ -19,11 +21,13 @@ function Settings() {
 	const [url, setUrl] = useState('');
 	const [token, setToken] = useState('');
 	const [hasToken, setHasToken] = useState(false);
-	const [message, setMessage] = useState('');
+	const [message, setMessage] = useState<keyof Texts | null>(null);
+	const [lang, setLang] = useState<Lang>('en');
+	const t = TEXTS[lang];
 
 	const fail = (err: unknown) => {
 		console.error('settings', err); // shown in Millennium's Logs
-		setMessage('Бэкенд плагина не отвечает, подробности в логах Millennium');
+		setMessage('noBackend');
 	};
 	const load = async () => {
 		const status = decodeReply(await backend.get_status());
@@ -32,16 +36,17 @@ function Settings() {
 	};
 	useEffect(() => {
 		load().catch(fail);
+		(async () => setLang(langOfClient(await SteamClient.Settings.GetCurrentLanguage())))().catch((err) => console.error('language', err));
 	}, []);
 
 	const save = async () => {
-		setMessage('Сохраняю…');
+		setMessage('saving');
 		try {
 			const { error } = decodeReply(await backend.save_settings(url, token));
-			if (error) return setMessage(MESSAGES[error] ?? 'Ошибка');
+			if (error) return setMessage(MESSAGES[error] ?? 'error');
 			setToken('');
 			await load();
-			setMessage('Сохранено. Обновите страницу магазина');
+			setMessage('saved');
 		} catch (err) {
 			fail(err);
 		}
@@ -54,13 +59,13 @@ function Settings() {
 				<input style={field} type="url" value={url} placeholder="https://….fly.dev" onChange={(e) => setUrl(e.target.value)} />
 			</label>
 			<label>
-				Токен
-				<input style={field} type="password" value={token} autoComplete="off" placeholder={hasToken ? 'сохранён, введите для замены' : ''} onChange={(e) => setToken(e.target.value)} />
+				{t.token}
+				<input style={field} type="password" value={token} autoComplete="off" placeholder={hasToken ? t.tokenSaved : ''} onChange={(e) => setToken(e.target.value)} />
 			</label>
 			<button type="button" onClick={() => void save()} style={{ padding: '8px 20px', border: 0, borderRadius: '2px', background: '#1a9fff', color: '#fff', font: 'inherit', cursor: 'pointer' }}>
-				Сохранить
+				{t.save}
 			</button>
-			<div role="status" style={{ marginTop: '8px', minHeight: '20px' }}>{message}</div>
+			<div role="status" style={{ marginTop: '8px', minHeight: '20px' }}>{message && t[message]}</div>
 		</div>
 	);
 }

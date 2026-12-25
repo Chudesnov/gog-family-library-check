@@ -1,3 +1,4 @@
+import { langOf, TEXTS } from '../shared/texts';
 import { toView, unknownView, type View } from '../shared/view';
 
 export const BLOCK_ID = 'gog-family-library-check';
@@ -12,6 +13,10 @@ const ICONS: Record<Exclude<View['kind'], 'sale'> | 'loading', { color: string; 
 
 export const appIdOf = (url: string) =>
 	/^https:\/\/store\.steampowered\.com\/app\/([1-9]\d*)(?:[/?#]|$)/.exec(url)?.[1] ?? null;
+
+/** The store's own language, so the block always matches the page. */
+const pageLang = (doc: Document) => langOf(doc.documentElement.lang);
+const textsOf = (doc: Document) => TEXTS[pageLang(doc)];
 
 /** Steam marks DLC, soundtrack and similar pages with a bubble above the title. */
 const isExtra = (doc: Document) => doc.querySelector('.game_area_bubble, .game_area_dlc_bubble, .game_area_soundtrack_bubble') !== null;
@@ -54,7 +59,7 @@ function element(doc: Document, tag: string, css: string, text?: string): HTMLEl
 }
 
 function retryButton(doc: Document, onRetry: () => void): HTMLElement {
-	const button = element(doc, 'button', LINK, 'Повторить');
+	const button = element(doc, 'button', LINK, textsOf(doc).retry);
 	button.setAttribute('type', 'button');
 	button.addEventListener('click', onRetry);
 	return button;
@@ -63,7 +68,7 @@ function retryButton(doc: Document, onRetry: () => void): HTMLElement {
 /** Laid out like Steam's "Buy <game>" box (.game_area_purchase_game), in GOG's purple. */
 function card(doc: Document, view: View, onRetry: () => void): HTMLElement[] {
 	const title = element(doc, 'div', 'font-family:"Motiva Sans",sans-serif;font-size:21px;line-height:23px;color:#fff;', view.title);
-	const lines = ['Версия без DRM', ...view.notes].map((text) => element(doc, 'div', '', text));
+	const lines = [textsOf(doc).drmFree, ...view.notes].map((text) => element(doc, 'div', '', text));
 	if (view.retry) lines.push(retryButton(doc, onRetry));
 
 	const bar = element(doc, 'div', 'position:absolute;inset-inline-end:16px;bottom:-17px;display:flex;gap:2px;height:32px;padding:2px;border-radius:2px;background:#000;white-space:nowrap;');
@@ -76,7 +81,7 @@ function card(doc: Document, view: View, onRetry: () => void): HTMLElement[] {
 		bar.append(prices);
 	}
 	if (view.link) {
-		const link = element(doc, 'a', 'padding:0 15px;border-radius:1px;background:linear-gradient(to bottom,#a637ae 5%,#7f2a87 95%);color:#fff;font-size:15px;line-height:32px;text-decoration:none;cursor:pointer;', 'Открыть на GOG');
+		const link = element(doc, 'a', 'padding:0 15px;border-radius:1px;background:linear-gradient(to bottom,#a637ae 5%,#7f2a87 95%);color:#fff;font-size:15px;line-height:32px;text-decoration:none;cursor:pointer;', textsOf(doc).open);
 		link.setAttribute('href', `steam://openurl_external/${view.link}`); // Steam opens it in the system browser
 		bar.append(link);
 	}
@@ -89,7 +94,7 @@ function card(doc: Document, view: View, onRetry: () => void): HTMLElement[] {
  */
 function notice(doc: Document, view: View | null, onRetry: () => void): Element[] {
 	const row = element(doc, 'div', 'display:flex;flex-wrap:wrap;gap:0 16px;');
-	row.append(element(doc, 'span', 'margin-inline-end:auto;', view ? view.title : 'GOG: проверяю…'));
+	row.append(element(doc, 'span', 'margin-inline-end:auto;', view ? view.title : textsOf(doc).checking));
 	if (view?.retry) row.append(retryButton(doc, onRetry));
 	const notes = (view?.notes ?? []).map((note) => element(doc, 'div', 'color:#8d9096;', note));
 	return [icon(doc, view && view.kind !== 'sale' ? view.kind : 'loading'), row, ...notes];
@@ -101,6 +106,7 @@ export function draw(doc: Document, view: View | null, onRetry: () => void): voi
 		block = doc.createElement('div');
 		block.id = BLOCK_ID;
 		block.setAttribute('role', 'status');
+		block.lang = pageLang(doc); // differs from the page's when falling back to English
 		if (!insert(doc, block)) return;
 	}
 	const sale = view?.kind === 'sale';
@@ -115,18 +121,19 @@ export async function run(doc: Document, url: string, check: Check, timeoutMs = 
 	const appid = appIdOf(url);
 	const shown = (kind: View['kind']) => (doc.getElementById(BLOCK_ID) ? kind : null);
 	if (!appid) return null;
+	const lang = pageLang(doc);
 	if (isExtra(doc)) {
-		draw(doc, unknownView('not_a_game'), () => {});
+		draw(doc, unknownView(lang, 'not_a_game'), () => {});
 		return shown('unknown');
 	}
 
 	const attempt = async (first: boolean): Promise<View['kind']> => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const late = new Promise<View>((resolve) => {
-			timer = setTimeout(() => resolve(unknownView('timeout')), timeoutMs);
+			timer = setTimeout(() => resolve(unknownView(lang, 'timeout')), timeoutMs);
 		});
 		// The async wrapper also catches a missing backend function.
-		const answer = (async () => toView(await check(appid)))().catch(() => unknownView('network'));
+		const answer = (async () => toView(await check(appid), lang))().catch(() => unknownView(lang, 'network'));
 		const view = await Promise.race([answer, late]);
 		clearTimeout(timer);
 		// The Fly machine sleeps when idle and takes about 5 s to wake up, so ask once more.
