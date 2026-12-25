@@ -1,73 +1,82 @@
 # GOG Family Library Check
 
-Показывает на www.gog.com, какие игры уже есть у второго члена семьи, а в клиенте Steam — есть ли игра у вас на GOG и продаётся ли она там. Два аккаунта, два токена.
+Shows on www.gog.com which games the other member of your family already owns, and in the Steam client whether you own a game on GOG or can buy it there. For two GOG accounts, each with its own token.
 
-- `src/` — API: Node 26 LTS, `node:sqlite`, без runtime-зависимостей.
-- `userscript/` — скрипт для Tampermonkey, Violentmonkey и [Userscripts](https://github.com/quoid/userscripts) (Safari, iOS).
-- `millennium-plugin/` — плагин для клиента Steam на базе [Millennium](https://steambrew.app).
+- `src/` — API: Node 26 LTS, `node:sqlite`, no runtime dependencies.
+- `userscript/` — script for Tampermonkey, Violentmonkey and [Userscripts](https://github.com/quoid/userscripts) (Safari, iOS).
+- `millennium-plugin/` — plugin for the Steam client, built on [Millennium](https://steambrew.app).
 
-**Установка, обновление и удаление** — в [INSTALL.md](INSTALL.md).
+**To install, update or remove** either part, see [INSTALL.md](INSTALL.md).
 
-## Что означают метки
+## Using it for your own family
 
-Язык интерфейса следует настройке GOG «Language & currency» (en, de, es, fr, pl, ru, zh), иначе английский. Ниже русские тексты.
+The builds linked from INSTALL.md talk to the author's server and are useless without a token for it. For your own:
 
-| Метка | Значение |
+1. Fork the repository and [deploy the API](#deploying-to-flyio).
+2. In your fork, replace the `chudesnov.github.io` links in `INSTALL.md` and in the userscript's `@updateURL` and `@downloadURL`.
+3. Set up [the CI build](#development) with your API address.
+4. Prices are for Czechia in CZK. For another country change `COUNTRY` and `CURRENCY` in `src/gog.ts`.
+
+## What the userscript's labels mean
+
+The language follows GOG's "Language & currency" setting (en, de, es, fr, pl, ru, zh), English otherwise.
+
+| Label | Meaning |
 |---|---|
-| Есть у … | ID товара есть в списке |
-| Частично есть у … | есть другое издание этой игры |
-| Есть другое издание у … | другое издание нашёл API, на странице GOG его нет |
-| Не найдено у … | такого ID в списке нет, рядом указан возраст данных |
-| Не проверено | нет данных или неизвестен ID |
+| … owns this | the product ID is in their list |
+| … owns part of this | they own another edition listed on the game's page |
+| … owns another edition | the API found another edition that GOG's page doesn't mention |
+| …: not found | the ID is not in their list; the age of the data is shown next to it |
+| Not checked | no data, or the ID is unknown |
 
-Если в списке есть именно этот товар, кнопки покупки на странице игры становятся серыми, а «Добавить в корзину» меняется на «Купить ещё раз». Они продолжают работать.
+If this exact product is in their list, the buy buttons on the game page turn grey and "Add to cart" becomes "Buy again". They still work.
 
-В каталоге и вишлисте отмечаются только совпадения. В вишлисте это значок с двумя людьми перед названием, полупрозрачный — если есть только другое издание. Если данных нет или им больше 7 дней, над списком появится предупреждение, а на кнопке меню — красная точка. Там, где меню GOG недоступно, вместо пункта меню показывается круглая кнопка внизу справа.
+The catalogue and the wishlist only mark matches. In the wishlist the mark is an icon of two people before the title, half-transparent if they only own another edition. If there is no data or it is over 7 days old, a warning appears above the list and a red dot on the menu button. Where GOG's menu is not available, a round button at the bottom right replaces the menu item.
 
-## Ограничения
+## Limitations
 
-- **Бандлы.** GOG отдаёт в списке и купленный бандл, и всё, что в него входит, поэтому купленное бандлом распознаётся и по отдельности. Обратное не работает: состава бандла на странице нет, и бандл с играми, купленными по отдельности, может получить «Не найдено». Исключение — издания одной игры, они перечислены на её странице.
-- **Корзина.** На странице оформления нет ID, поэтому скрипт один раз загружает страницу каждой игры из корзины и запоминает её ID и издания. Если не вышло, будет «Не проверено».
-- **Другие издания** API ищет, только когда вы открываете страницу игры или корзину; ответ хранится 7 дней. GamesDB иногда держит издания порознь: например, со страницы Witcher 3 GOTY исходное издание 2015 года не найдётся.
-- В каталоге, вишлисте и мини-корзине издания учитываются, только если страница игры уже открывалась или игра была в корзине.
-- Эндпоинт и разметка GOG неофициальные и могут измениться.
+- **Bundles.** GOG lists both a purchased bundle and everything in it, so games bought in a bundle are also recognised on their own. The reverse doesn't work: the page doesn't say what a bundle contains, so a bundle of games bought separately may get "not found". Editions of a single game are the exception, as its page lists them.
+- **Checkout.** The checkout page has no IDs, so the script loads the page of each game in the cart once and remembers its ID and editions. If that fails, it says "Not checked".
+- **Other editions** are looked up through the API only when you open a game page or the checkout; the answer is kept for 7 days. GamesDB sometimes keeps editions apart: for example, the original 2015 release is not found from the Witcher 3 GOTY page.
+- The catalogue, wishlist and mini cart take editions into account only if the game's page was opened before or the game was in the cart.
+- GOG's endpoint and markup are unofficial and may change.
 
-## Плагин для Steam
+## Steam plugin
 
-Показывает плашку над кнопками покупки на странице игры в магазине, в стиле уведомлений Steam Family. Если игра продаётся на GOG, вместо плашки будет карточка с ценой и скидкой. Установка — в [INSTALL.md](INSTALL.md#плагин-для-steam).
+Shows a notice above the purchase buttons on a game's store page, styled like Steam Family's own. If the game is on sale at GOG, a card with the price and discount appears instead. See [INSTALL.md](INSTALL.md#steam-plugin) for installation.
 
-Язык блока следует языку страницы магазина, язык настроек — языку клиента Steam (en, de, es, fr, pl, ru, zh), иначе английский. Ниже русские тексты.
+The notice follows the language of the store page, the settings follow the Steam client (en, de, es, fr, pl, ru, zh), English otherwise.
 
-| Блок | Значение |
+| Notice | Meaning |
 |---|---|
-| Уже есть на GOG: у вас / у … / у обоих | куплено любое издание этой игры; на карточке покупки появится фиолетовый ярлык |
-| Купить … на GOG, цена и скидка | самое дешёвое издание, цена для Чехии; ссылка открывается в браузере |
-| Сейчас не продаётся на GOG | издания известны, но купить их нельзя |
-| На GOG не найдено | GamesDB не знает такого издания |
-| GOG: неизвестно | ошибка, нет сети или токена, DLC, саундтрек или ненадёжное совпадение |
+| Already on GOG: you own it / … owns it / you and … both own it | any edition of this game has been bought; a purple label appears on the purchase box |
+| Buy … on GOG, with price and discount | the cheapest edition, price for Czechia; the link opens in the browser |
+| Not currently sold on GOG | editions are known but can't be bought |
+| Not found on GOG | GamesDB knows no such edition |
+| GOG: unknown | an error, no network or token, a DLC, a soundtrack or an unreliable match |
 
-После простоя сервер просыпается около 5 секунд, поэтому «проверяю…» может висеть до 20 секунд: если первый запрос не успел, плагин сам спросит ещё раз. Если библиотека не загружена или старше 7 дней, это написано в блоке. Плагин библиотеки не обновляет, это делает userscript на gog.com.
+After being idle the server takes about 5 seconds to wake up, so "checking…" may stay for up to 20 seconds: if the first request doesn't make it, the plugin asks once more by itself. If a library is not loaded or is over 7 days old, the notice says so. The plugin doesn't update the libraries, the userscript on gog.com does.
 
-**Сборка.** Нужны Node и, для тестов, `luajit` с `lua-cjson`.
+**Building.** Needs Node and, for the tests, `luajit` with `lua-cjson`.
 
 ```sh
 cd millennium-plugin
 npm ci
 npm run typecheck && npm test
-API_URL=https://… npm run build   # папка dist/gog-family-library-check
+API_URL=https://… npm run build   # the folder dist/gog-family-library-check
 ```
 
-## Как API сопоставляет игры
+## How the API matches games
 
-`GET /v1/steam/:appid` и `GET /v1/gog/:id`, авторизация теми же токенами. Источники неофициальные: GamesDB, `api.gog.com`, `catalog.gog.com`.
+`GET /v1/steam/:appid` and `GET /v1/gog/:id`, authorised with the same tokens. The sources are unofficial: GamesDB, `api.gog.com`, `catalog.gog.com`.
 
-1. GamesDB даёт GOG ID всех изданий (кэш 30 дней, «не найдено» — 7 дней).
-2. К ним добавляются паки только с этой игрой, издания со страницы GOG и товары с точно таким же названием и разработчиком: GamesDB часто не связывает их с игрой.
-3. Наличие и цена в Чехии проверяются отдельно (кэш 12 часов).
+1. GamesDB gives the GOG IDs of all editions (cached for 30 days, "not found" for 7).
+2. Packs that contain only this game, editions from GOG's page and products with exactly the same title and developer are added: GamesDB often doesn't link them to the game.
+3. Availability and the price in Czechia are checked separately (cached for 12 hours).
 
-Ошибки не кэшируются и дают `unknown`. `ownedByMe` и `ownedByPartner` равны `null`, если ответить точно нельзя. Если GOG не успел за 3,5 секунды, ответ будет `unknown` с `reason: "timeout"`, а поиск продолжится в фоне.
+Errors are not cached and give `unknown`. `ownedByMe` and `ownedByPartner` are `null` when there is no certain answer. If GOG takes longer than 3.5 seconds, the answer is `unknown` with `reason: "timeout"`, and the search goes on in the background.
 
-## Разработка
+## Development
 
 ```sh
 npm ci
@@ -76,55 +85,50 @@ npm run typecheck
 API_URL=https://… npm run build:userscript   # dist/gog-family-library-check.user.js
 ```
 
-**Сборка в CI.** GitHub Actions проверяет каждый PR, а после мержа в `main` подставляет адрес API и публикует готовый скрипт и zip плагина на GitHub Pages (Settings → Pages → Source: GitHub Actions). Адрес берётся из секрета репозитория `API_URL` (Settings → Secrets and variables → Actions), например `https://имя.fly.dev`. В готовых файлах он виден всем, но без токена API ничего не отдаёт. Скрипт обновляется у пользователей, только если вырос `@version`; при смене адреса его тоже нужно поднять.
+**CI build.** GitHub Actions checks every PR. After a merge into `main` it inserts the API address and publishes the userscript and the plugin zip to GitHub Pages (Settings → Pages → Source: GitHub Actions). The address comes from the repository secret `API_URL` (Settings → Secrets and variables → Actions), for example `https://name.fly.dev`. Everyone can see it in the published files, but the API returns nothing without a token. Users get a userscript update only if `@version` has grown, so raise it when the address changes too.
 
-## Деплой на Fly.io
+## Deploying to Fly.io
 
-Имя приложения определяет URL API. В исходниках его нет, для сборок задайте секрет `API_URL`, см. «Сборка в CI».
+The app name determines the API's URL. It is not in the sources; for builds set the `API_URL` secret, see "CI build".
 
 ```sh
-APP=...   # имя приложения
+APP=...   # app name
 fly apps create "$APP"
 fly volumes create data -s 1 -r fra -a "$APP"
-fly secrets import --stage -a "$APP"   # строки ИМЯ=значение, затем Ctrl+D
-fly deploy --ha=false -a "$APP"        # --local-only, если сборщик Fly недоступен
+fly secrets import --stage -a "$APP"   # NAME=value lines, then Ctrl+D
+fly deploy --ha=false -a "$APP"        # --local-only if Fly's builder is unavailable
 ```
 
-Secrets: `USER_A_NAME`, `USER_A_TOKEN`, `USER_B_NAME`, `USER_B_TOKEN`. Имя — в именительном падеже, кириллицей или латиницей (`Анна` или `Anna`). Для распространённых имён скрипт сам подставит написание и падеж («Есть у Анны», «Anna owns this»), для остальных покажет имя как есть, без склонения («Имя: уже есть»). Токен: `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`.
+Secrets: `USER_A_NAME`, `USER_A_TOKEN`, `USER_B_NAME`, `USER_B_TOKEN`. To generate a token: `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`.
 
-**Ротация токена.** Сгенерируйте новый, передайте `USER_A_TOKEN=…` (или `USER_B_TOKEN`) в `fly secrets import -a "$APP"` и введите его в панели скрипта. Старый перестаёт работать сразу после перезапуска машины, данные сохраняются.
+Names can be in Latin or Cyrillic script. Common Russian names are written the way the interface language needs, in Russian also in the right grammatical case; use the nominative (`Anna` or `Анна`). Other names are shown as they are.
 
-**Миграции БД.** При первом запуске новой версии сервер сам кладёт копию рядом: `/data/library.db.v0-….bak`. Миграции только добавляют таблицы, поэтому можно откатиться на старую версию без восстановления.
+**Rotating a token.** Generate a new one, pass `USER_A_TOKEN=…` (or `USER_B_TOKEN`) to `fly secrets import -a "$APP"` and enter it in the userscript's panel and in the plugin's settings. The old one stops working as soon as the machine restarts; the data is kept.
 
-**Бэкап.** Fly ежедневно делает снапшоты volume и хранит их 5 дней. Потерянный список восстановит и обычная синхронизация.
+**Database migrations.** On its first start a new version puts a copy next to the database: `/data/library.db.v0-….bak`. Migrations only add tables, so you can roll back to the old version without restoring anything.
+
+**Backups.** Fly takes daily snapshots of the volume and keeps them for 5 days. An ordinary sync also restores a lost list.
 
 ```sh
 fly volumes list -a "$APP"
 fly volumes snapshots create <volume-id>
 fly volumes snapshots list <volume-id>
-fly volumes create data -s 1 -r fra --snapshot-id <snapshot-id> -a "$APP"   # восстановление
+fly volumes create data -s 1 -r fra --snapshot-id <snapshot-id> -a "$APP"   # restore
 ```
 
-**Перенос в другую организацию.** `fly apps move "$APP" --org <org>`: volume, secrets и URL сохраняются, простой до нескольких минут.
+**Moving to another organisation.** `fly apps move "$APP" --org <org>` keeps the volume, secrets and URL; downtime is up to a few minutes.
 
-**Удаление.** `fly apps destroy "$APP"` безвозвратно удаляет приложение вместе с данными.
+**Deleting.** `fly apps destroy "$APP"` permanently deletes the app and its data.
 
-## Не проверено
+## Not verified
 
-В клиенте Steam (загрузка на Windows, настройки и блок «Уже есть на GOG» проверены):
+The plugin has been used in the Steam client on Windows with Millennium 3.9.0, not on Linux or with other versions.
 
-- ссылка в системный браузер, остальные состояния блока.
+The userscript in Safari on iOS; the layout was only checked in Chromium emulating an iPhone:
 
-На настоящем GOG:
+- installing and running it in Userscripts itself, including `GM.*` and access to `fly.dev`;
+- the 304 response and reading the `ETag` header through `GM.xmlHttpRequest`;
+- GOG's cookies when requesting your own library;
+- the panel together with the on-screen keyboard and the display notch.
 
-- запрос `/user/data/games` из самого скрипта под логином (формат ответа сверен с настоящим);
-- вишлист: страница доступна только под логином, проверено на воссозданной разметке с настоящими стилями GOG.
-
-В Safari / iOS (вёрстка проверена только в Chromium с эмуляцией iPhone):
-
-- установка и работа в самом Userscripts, включая `GM.*` и доступ к `fly.dev`;
-- ответ 304 и чтение заголовка `ETag` через `GM.xmlHttpRequest`;
-- cookies GOG при запросе своей библиотеки;
-- панель вместе с экранной клавиатурой и вырезом экрана.
-
-Не проверены и сами Tampermonkey и Violentmonkey: скрипт запускался в изолированном контексте с имитацией `GM.*`.
+The wishlist is only available when signed in, so it was checked on recreated markup with GOG's real styles.
