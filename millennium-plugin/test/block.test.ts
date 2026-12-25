@@ -30,7 +30,14 @@ it('puts the block above the purchase box and leaves the box alone', async () =>
 
 it('asks once more by itself after a timeout', async () => {
 	const check = vi.fn<(id: string) => Promise<string>>().mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce(SALE);
+	const seen: string[] = [];
+	const observer = new MutationObserver(() => seen.push(block().textContent!));
+	observer.observe(document.body, { childList: true, subtree: true });
 	await run(document, URL_, check, 20);
+	await new Promise((resolve) => setTimeout(resolve, 5));
+	observer.disconnect();
+	expect(seen.length).toBeGreaterThan(0);
+	expect(seen.join()).not.toContain('неизвестно'); // no error flash before the retry
 	expect(check).toHaveBeenCalledTimes(2);
 	expect(block().textContent).toContain('Продаётся');
 });

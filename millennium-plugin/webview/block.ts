@@ -75,7 +75,7 @@ export async function run(doc: Document, url: string, check: Check, timeoutMs = 
 		return text();
 	}
 
-	const attempt = async (first: boolean) => {
+	const attempt = async (first: boolean): Promise<void> => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const late = new Promise<View>((resolve) => {
 			timer = setTimeout(() => resolve(unknownView('timeout')), timeoutMs);
@@ -84,12 +84,13 @@ export async function run(doc: Document, url: string, check: Check, timeoutMs = 
 		const answer = (async () => toView(await check(appid)))().catch(() => unknownView('network'));
 		const view = await Promise.race([answer, late]);
 		clearTimeout(timer);
+		// The Fly machine sleeps when idle and takes about 5 s to wake up, so ask once more.
+		// Keep the neutral "checking" state meanwhile: an error that corrects itself is just a flash.
+		if (first && view.kind === 'unknown' && view.retry) return attempt(false);
 		draw(doc, view, () => {
 			draw(doc, null, () => {});
 			void attempt(false);
 		});
-		// The Fly machine sleeps when idle and takes about 5 s to wake up, so ask once more.
-		if (first && view.kind === 'unknown' && view.retry) await attempt(false);
 	};
 	draw(doc, null, () => {});
 	await attempt(true);
