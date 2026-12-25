@@ -19,6 +19,11 @@ describe('toView', () => {
 		expect(view({ ownedByPartner: true, store: 'unknown' }).title).toBe('Уже есть на GOG: у Анны');
 		expect(view({ ownedByMe: true, ownedByPartner: true }).title).toBe('Уже есть на GOG: у обоих');
 	});
+	it('labels owned games only', () => {
+		expect(view({ ownedByMe: true }).flag).toEqual({ text: 'В вашей библиотеке GOG', family: false });
+		expect(view({ ownedByPartner: true }).flag).toEqual({ text: 'В семейной библиотеке GOG', family: true });
+		expect([view(), view({ match: 'not_found' }), unknownView('ru', 'api')].map((v) => v.flag)).toEqual([undefined, undefined, undefined]);
+	});
 	it('shows the price and link', () => {
 		const v = view();
 		expect(v.title).toBe('Продаётся на GOG'); // an older API sends neither the title nor the old price

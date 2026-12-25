@@ -4,7 +4,8 @@ import { toView, unknownView, type View } from '../shared/view';
 export const BLOCK_ID = 'gog-family-library-check';
 export const TIMEOUT_MS = 5000;
 /** 16px icons drawn here, so nothing is loaded and Steam's own files are not relied on. */
-const ICONS: Record<Exclude<View['kind'], 'sale'> | 'loading', { color: string; path: string }> = {
+const ICONS: Record<Exclude<View['kind'], 'sale'> | 'family' | 'loading', { color: string; path: string; solid?: true }> = {
+	family: { color: '#bfbfbf', solid: true, path: 'M8 3.4a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM4.2 14.5c0-3.6 1.5-5.8 3.8-5.8s3.8 2.2 3.8 5.8zM3 1.8A1.7 1.7 0 1 1 3 5.2 1.7 1.7 0 0 1 3 1.8zM0 11.4C0 8.2 1.1 6.3 3 6.3c.8 0 1.5.3 2 .9-1.2 1-1.9 2.5-2.1 4.2zM13 1.8a1.7 1.7 0 1 1 0 3.4 1.7 1.7 0 0 1 0-3.4zM16 11.4c0-3.2-1.1-5.1-3-5.1-.8 0-1.5.3-2 .9 1.2 1 1.9 2.5 2.1 4.2z' },
 	owned: { color: '#a3cf06', path: 'M2.5 8.5l3.5 3.5 7.5-8' },
 	none: { color: '#acb2b8', path: 'M3 3l10 10M13 3L3 13' },
 	unknown: { color: '#d9a441', path: 'M5 5.5a3 3 0 1 1 4 2.8c-.7.3-1 .8-1 1.7M8 13.5h.01' },
@@ -33,21 +34,21 @@ function insert(doc: Document, block: HTMLElement): boolean {
 	return !!neighbour;
 }
 
-function icon(doc: Document, kind: keyof typeof ICONS): Element {
+function icon(doc: Document, kind: keyof typeof ICONS, size = 16, color = ICONS[kind].color): Element {
+	const { solid, path: shape } = ICONS[kind];
 	const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
 	const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
 	const attributes = {
-		viewBox: '0 0 16 16', width: '16', height: '16', fill: 'none', stroke: ICONS[kind].color,
+		viewBox: '0 0 16 16', width: String(size), height: String(size), fill: solid ? color : 'none', stroke: solid ? 'none' : color,
 		'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true',
 	};
 	for (const [name, value] of Object.entries(attributes)) svg.setAttribute(name, value);
-	svg.style.cssText = 'position:absolute;inset-inline-start:15px;top:12px;';
-	path.setAttribute('d', ICONS[kind].path);
+	path.setAttribute('d', shape);
 	svg.append(path);
 	return svg;
 }
 
-const NOTICE = 'position:relative;box-sizing:border-box;min-height:40px;margin-bottom:4px;padding:12px 16px 12px 46px;border-radius:4px;background:rgba(0,0,0,.2);color:#acb2b8;font-size:12px;line-height:16px;';
+const NOTICE = 'position:relative;box-sizing:border-box;min-height:40px;padding:12px 16px 12px 46px;border-radius:4px;background:rgba(0,0,0,.2);color:#acb2b8;font-size:12px;line-height:16px;';
 const CARD = 'position:relative;box-sizing:border-box;margin-bottom:32px;padding:16px 16px 30px;border-radius:4px;background:linear-gradient(-60deg,rgba(178,74,190,.6) 5%,rgba(86,36,94,.6) 95%);color:#dcc6e0;font-size:13px;line-height:18px;';
 const LINK = 'padding:0;border:0;background:none;color:#66c0f4;font:inherit;text-decoration:underline;cursor:pointer;';
 
@@ -88,6 +89,13 @@ function card(doc: Document, view: View, onRetry: () => void): HTMLElement[] {
 	return [title, ...lines, ...(bar.childElementCount ? [bar] : [])];
 }
 
+/** Steam's "In Steam Family Library" label (.package_in_library_flag), in GOG's purple. It hangs over the box below. */
+function flag(doc: Document, { text, family }: NonNullable<View['flag']>): HTMLElement {
+	const label = element(doc, 'div', 'position:absolute;inset-inline-start:-6px;bottom:-10px;z-index:5;display:flex;align-items:center;gap:3px;height:18px;padding:0 6px 0 4px;background:linear-gradient(to right,#c65bd0 5%,#7b237f 60%);box-shadow:1px 1px 2px #000;color:#eee;font-family:"Motiva Sans",sans-serif;font-size:10px;line-height:19px;text-transform:uppercase;white-space:nowrap;');
+	label.append(icon(doc, family ? 'family' : 'owned', 10, '#eee'), element(doc, 'span', '', text));
+	return label;
+}
+
 /**
  * Looks like Steam's "A member of your Steam Family already owns this game". The values here and
  * above are copied from Steam's CSS, so a renamed class cannot break the block.
@@ -97,7 +105,10 @@ function notice(doc: Document, view: View | null, onRetry: () => void): Element[
 	row.append(element(doc, 'span', 'margin-inline-end:auto;', view ? view.title : textsOf(doc).checking));
 	if (view?.retry) row.append(retryButton(doc, onRetry));
 	const notes = (view?.notes ?? []).map((note) => element(doc, 'div', 'color:#8d9096;', note));
-	return [icon(doc, view && view.kind !== 'sale' ? view.kind : 'loading'), row, ...notes];
+	const kind = !view || view.kind === 'sale' ? 'loading' : view.flag?.family ? 'family' : view.kind;
+	const mark = icon(doc, kind) as SVGElement;
+	mark.style.cssText = 'position:absolute;inset-inline-start:15px;top:12px;';
+	return [mark, row, ...notes, ...(view?.flag ? [flag(doc, view.flag)] : [])];
 }
 
 export function draw(doc: Document, view: View | null, onRetry: () => void): void {

@@ -27,6 +27,8 @@ export interface View {
 	notes: string[];
 	link: string | null;
 	retry: boolean;
+	/** The coloured label on the purchase box; only for an owned game. */
+	flag?: { text: string; family: boolean };
 	/** Formatted; only for a sale. */
 	price?: { now: string; before: string | null; discount: string | null };
 }
@@ -97,7 +99,7 @@ export function toView(raw: unknown, lang: Lang, now = Date.now()): View {
 	const link = safeLink(data.url);
 	if (data.ownedByMe || data.ownedByPartner) {
 		const title = data.ownedByMe && data.ownedByPartner ? t.ownedBoth : data.ownedByMe ? t.ownedMe : t.ownedPartner;
-		return { kind: 'owned', title: fill(title, { n: name }), notes: libraries, link: null, retry: false };
+		return { kind: 'owned', title: fill(title, { n: name }), notes: libraries, link: null, retry: false, flag: { text: data.ownedByMe ? t.flagMine : t.flagFamily, family: !!data.ownedByPartner } };
 	}
 	if (data.match === 'not_found') return { kind: 'none', title: t.notFound, notes: libraries, link: null, retry: false };
 
