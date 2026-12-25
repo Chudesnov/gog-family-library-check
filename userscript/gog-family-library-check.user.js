@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GOG Family Library Check
 // @namespace    gog-family-library-check
-// @version      1.6.0
+// @version      1.7.0
 // @description  Shows on GOG which games the other family member already owns
 // @description:ru  Показывает на GOG, какие игры уже есть у второго члена семьи
 // @match        https://www.gog.com/*
@@ -62,6 +62,7 @@
       unknown: 'Not checked: {x}', noId: 'could not get the game ID', checking: 'Checking…', dataAge: ' (data: {d})',
       notConfigured: 'script is not set up', notLoaded: 'list not loaded yet',
       notSent: '{n}: list not sent yet', stale: '{n}: data is out of date ({d})', incomplete: 'Labels incomplete. {x}',
+      buyAgain: 'Buy again',
       token: 'Token', tokenSaved: 'saved, type to replace', save: 'Save', sync: 'Sync now',
       syncing: 'Syncing…', done: 'Done', partly: 'Something failed, see above',
       needToken: 'Enter the token',
@@ -78,6 +79,7 @@
       unknown: 'Не проверено: {x}', noId: 'не удалось узнать ID игры', checking: 'Проверяю…', dataAge: ' (данные: {d})',
       notConfigured: 'скрипт не настроен', notLoaded: 'список ещё не загружен',
       notSent: 'у {n} список ещё не отправлен', stale: 'данные {n} устарели ({d})', incomplete: 'Метки неполные: {x}',
+      buyAgain: 'Купить ещё раз',
       token: 'Токен', tokenSaved: 'сохранён, введите для замены', save: 'Сохранить', sync: 'Синхронизировать сейчас',
       syncing: 'Синхронизирую…', done: 'Готово', partly: 'Не всё получилось, подробности выше',
       needToken: 'Введите токен',
@@ -94,6 +96,7 @@
       unknown: 'Nicht geprüft: {x}', noId: 'Spiel-ID konnte nicht ermittelt werden', checking: 'Wird geprüft…', dataAge: ' (Daten: {d})',
       notConfigured: 'Skript ist nicht eingerichtet', notLoaded: 'Liste noch nicht geladen',
       notSent: '{n}: Liste noch nicht gesendet', stale: '{n}: Daten sind veraltet ({d})', incomplete: 'Markierungen unvollständig. {x}',
+      buyAgain: 'Erneut kaufen',
       token: 'Token', tokenSaved: 'gespeichert, zum Ersetzen eingeben', save: 'Speichern', sync: 'Jetzt synchronisieren',
       syncing: 'Wird synchronisiert…', done: 'Fertig', partly: 'Etwas ist fehlgeschlagen, siehe oben',
       needToken: 'Token eingeben',
@@ -110,6 +113,7 @@
       unknown: 'Nie sprawdzono: {x}', noId: 'nie udało się ustalić ID gry', checking: 'Sprawdzanie…', dataAge: ' (dane: {d})',
       notConfigured: 'skrypt nie jest skonfigurowany', notLoaded: 'lista nie została jeszcze wczytana',
       notSent: '{n}: lista nie została jeszcze wysłana', stale: '{n}: dane są nieaktualne ({d})', incomplete: 'Oznaczenia niepełne. {x}',
+      buyAgain: 'Kup ponownie',
       token: 'Token', tokenSaved: 'zapisany, wpisz, aby zmienić', save: 'Zapisz', sync: 'Synchronizuj teraz',
       syncing: 'Synchronizowanie…', done: 'Gotowe', partly: 'Coś się nie udało, szczegóły powyżej',
       needToken: 'Wpisz token',
@@ -126,6 +130,7 @@
       unknown: 'Non vérifié : {x}', noId: 'ID du jeu introuvable', checking: 'Vérification…', dataAge: ' (données : {d})',
       notConfigured: 'script non configuré', notLoaded: 'liste pas encore chargée',
       notSent: '{n} : liste pas encore envoyée', stale: '{n} : données obsolètes ({d})', incomplete: 'Étiquettes incomplètes. {x}',
+      buyAgain: 'Acheter à nouveau',
       token: 'Jeton', tokenSaved: 'enregistré, saisir pour remplacer', save: 'Enregistrer', sync: 'Synchroniser',
       syncing: 'Synchronisation…', done: 'Terminé', partly: 'Une erreur est survenue, voir ci-dessus',
       needToken: 'Saisissez le jeton',
@@ -142,6 +147,7 @@
       unknown: 'Sin comprobar: {x}', noId: 'no se pudo obtener el ID del juego', checking: 'Comprobando…', dataAge: ' (datos: {d})',
       notConfigured: 'el script no está configurado', notLoaded: 'la lista aún no se ha cargado',
       notSent: '{n}: lista aún no enviada', stale: '{n}: datos desactualizados ({d})', incomplete: 'Etiquetas incompletas. {x}',
+      buyAgain: 'Comprar de nuevo',
       token: 'Token', tokenSaved: 'guardado, escribe para reemplazarlo', save: 'Guardar', sync: 'Sincronizar ahora',
       syncing: 'Sincronizando…', done: 'Listo', partly: 'Algo ha fallado, consulta arriba',
       needToken: 'Introduce el token',
@@ -158,6 +164,7 @@
       unknown: '未检查：{x}', noId: '无法获取游戏 ID', checking: '正在检查…', dataAge: '（数据：{d}）',
       notConfigured: '脚本尚未设置', notLoaded: '列表尚未加载',
       notSent: '{n}：列表尚未发送', stale: '{n}：数据已过期（{d}）', incomplete: '标记不完整：{x}',
+      buyAgain: '再次购买',
       token: '令牌', tokenSaved: '已保存，输入可替换', save: '保存', sync: '立即同步',
       syncing: '正在同步…', done: '完成', partly: '部分操作失败，详见上方',
       needToken: '请输入令牌',
@@ -524,6 +531,22 @@
   }
   const unbadge = (parent) => parent?.querySelector(`:scope > [${MARK}]`)?.remove();
 
+  // This very product is in the partner's library: the buttons turn grey but still work.
+  // GOG hides the ones that don't apply, so the "in cart" and "buy as a gift" states stay as they are.
+  const cartLabels = new WeakMap(); // text node -> GOG's own text
+  function dimPurchase(buttons, owned) {
+    for (const button of buttons?.querySelectorAll('.cart-button:not(.cart-button--in-cart), .buy-now-button') ?? []) {
+      const filter = owned ? 'grayscale(1)' : '';
+      if (button.style.filter !== filter) button.style.filter = filter;
+    }
+    const label = buttons?.querySelector('.cart-button:not(.cart-button--in-cart) .cart-button__state-default');
+    const text = [...(label?.childNodes ?? [])].findLast((node) => node.nodeType === Node.TEXT_NODE && node.data.trim());
+    if (!text) return;
+    if (!cartLabels.has(text)) cartLabels.set(text, text.data);
+    const wanted = owned ? t('buyAgain') : cartLabels.get(text);
+    if (text.data !== wanted) text.data = wanted;
+  }
+
   function renderGamePage() {
     const root = document.querySelector('[card-product]');
     const id = toId(root?.getAttribute('card-product'));
@@ -535,6 +558,7 @@
     const actions = buttons?.parentElement ?? root.querySelector('.product-actions');
     const native = root.querySelector(`.owned-status:not([${MARK}])`);
     const result = verdict(id, editions);
+    dimPurchase(buttons, result.kind === 'yes');
     if (native && isHit(result)) {
       badge(native.parentElement, native.nextSibling, result, 'game');
       native.parentElement.style.flexWrap = 'wrap'; // or a narrow screen squeezes the rating
