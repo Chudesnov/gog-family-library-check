@@ -8,13 +8,13 @@
 
 ## Установка скрипта
 
-**Tampermonkey / Violentmonkey.** Откройте [скрипт](https://raw.githubusercontent.com/Chudesnov/gog-family-library-check/dist/gog-family-library-check.user.js) и подтвердите установку. Обновляется сам. До версии 1.6.0 автообновления не было: установите скрипт заново один раз, токен сохранится.
+**Tampermonkey / Violentmonkey.** Откройте [скрипт](https://chudesnov.github.io/gog-family-library-check/gog-family-library-check.user.js) и подтвердите установку. Обновляется сам. До версии 1.6.0 автообновления не было: установите скрипт заново один раз, токен сохранится.
 
 **iPhone / iPad (iOS 15.1+).**
 
 1. Установите [Userscripts](https://apps.apple.com/app/userscripts/id1463298887) и один раз откройте приложение.
 2. Настройки → Safari → Расширения → Userscripts: включите и разрешите доступ для `gog.com` и `fly.dev` (или для всех сайтов).
-3. Откройте [скрипт](https://raw.githubusercontent.com/Chudesnov/gog-family-library-check/dist/gog-family-library-check.user.js) в Safari, затем меню расширений → Userscripts → установить.
+3. Откройте [скрипт](https://chudesnov.github.io/gog-family-library-check/gog-family-library-check.user.js) в Safari, затем меню расширений → Userscripts → установить.
 4. Обновление: повторите шаг 3.
 
 **Настройка.** Войдите на www.gog.com, откройте меню аккаунта (на телефоне — бургер → ваш профиль), выберите «Библиотека семьи», введите свой токен, нажмите «Сохранить». Токен хранится только в хранилище менеджера скриптов.
@@ -50,7 +50,7 @@
 **Установка (Windows).**
 
 1. Закройте Steam, скачайте установщик со страницы [Millennium](https://docs.steambrew.app/users/getting-started/installation) и запустите его.
-2. Распакуйте папку `gog-family-library-check` из [zip](https://raw.githubusercontent.com/Chudesnov/gog-family-library-check/dist/gog-family-library-check-millennium.zip) в `C:\Program Files (x86)\Steam\millennium\plugins\`. Файл `gog-family-library-check.star` от версий до 1.1.0 удалите, иначе плагин загрузится дважды.
+2. Распакуйте папку `gog-family-library-check` из [zip](https://chudesnov.github.io/gog-family-library-check/gog-family-library-check-millennium.zip) в `C:\Program Files (x86)\Steam\millennium\plugins\`. Файл `gog-family-library-check.star` от версий до 1.1.0 удалите, иначе плагин загрузится дважды.
 3. Запустите Steam. В меню Steam слева вверху откройте Millennium → Plugins включите GOG Family Library Check, нажмите «Сохранить» и согласитесь на перезагрузку.
 
 **Настройка.** Millennium → Plugins → стрелка вниз справа от плагина → «Настроить» (или Ctrl+2 в главном окне Steam). Введите свой токен, тот же, что в userscript, и сохраните. Он лежит открытым текстом в `Steam\config\gog-family-library-check\settings.json`. Страница магазина токен не получает.
@@ -104,7 +104,7 @@ npm run typecheck
 API_URL=https://… npm run build:userscript   # dist/gog-family-library-check.user.js
 ```
 
-**Сборка в CI.** GitHub Actions проверяет каждый PR, а после мержа в `main` подставляет адрес API и кладёт готовый скрипт и zip плагина в ветку `dist`. Адрес берётся из секрета репозитория `API_URL` (Settings → Secrets and variables → Actions), например `https://имя.fly.dev`. В готовых файлах он виден всем, но без токена API ничего не отдаёт. Скрипт обновляется у пользователей, только если вырос `@version`; при смене адреса его тоже нужно поднять.
+**Сборка в CI.** GitHub Actions проверяет каждый PR, а после мержа в `main` подставляет адрес API и публикует готовый скрипт и zip плагина на GitHub Pages (Settings → Pages → Source: GitHub Actions). Адрес берётся из секрета репозитория `API_URL` (Settings → Secrets and variables → Actions), например `https://имя.fly.dev`. В готовых файлах он виден всем, но без токена API ничего не отдаёт. Скрипт обновляется у пользователей, только если вырос `@version`; при смене адреса его тоже нужно поднять.
 
 ## Деплой на Fly.io
 

@@ -12,8 +12,8 @@
 // @grant        GM.setValue
 // @grant        GM.xmlHttpRequest
 // @connect      __API_HOST__
-// @updateURL    https://raw.githubusercontent.com/Chudesnov/gog-family-library-check/dist/gog-family-library-check.user.js
-// @downloadURL  https://raw.githubusercontent.com/Chudesnov/gog-family-library-check/dist/gog-family-library-check.user.js
+// @updateURL    https://chudesnov.github.io/gog-family-library-check/gog-family-library-check.user.js
+// @downloadURL  https://chudesnov.github.io/gog-family-library-check/gog-family-library-check.user.js
 // ==/UserScript==
 
 (async () => {
