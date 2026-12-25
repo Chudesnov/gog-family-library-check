@@ -56,7 +56,7 @@ response = { status = 200, body = '{"match":"found"}' }
 eq(check_game("10"), response.body, "passes the answer through")
 eq(last.url, "https://x.fly.dev/v1/steam/10", "url")
 eq(last.options.headers.Authorization, "Bearer " .. TOKEN, "auth header")
-eq(last.options.timeout, 5, "timeout")
+eq(last.options.timeout, 10, "timeout")
 eq(last.options.follow_redirects, false, "no redirects with the token")
 
 for _, case in ipairs({ { 401, "bad_token" }, { 404, "api" }, { 500, "api" }, { 302, "api" } }) do

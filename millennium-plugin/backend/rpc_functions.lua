@@ -7,7 +7,7 @@ local json     = require("json")
 local logger   = require("logger")
 local settings = require("settings")
 
-local TIMEOUT_SECONDS = 5
+local TIMEOUT_SECONDS = 10
 
 local function failure(code)
     return json.encode({ error = code })
