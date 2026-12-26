@@ -3,15 +3,16 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { appIdOf, BLOCK_ID, run } from '../webview/block';
 
 const URL_ = 'https://store.steampowered.com/app/1091500/Cyberpunk_2077/';
-const SALE = JSON.stringify({
-	match: 'found', reason: null, ownedByMe: false, ownedByPartner: false, partnerName: '<img src=x>', title: 'Cyberpunk <img src=x> 2077', basePrice: 1310, myUpdatedAt: null, partnerUpdatedAt: null,
-	store: 'available', price: 393, currency: 'CZK', url: 'https://www.gog.com/en/game/cyberpunk_2077',
+const answer = (over = {}) => JSON.stringify({
+	match: 'found', reason: null, ownedByMe: false, ownedByPartner: true, partnerName: '<img src=x>', myUpdatedAt: new Date().toISOString(), partnerUpdatedAt: new Date().toISOString(),
+	store: 'available', title: 'Cyberpunk 2077', price: 393, basePrice: 1310, currency: 'CZK', url: 'https://www.gog.com/en/game/cyberpunk_2077', ...over,
 });
+const OWNED = answer();
 const block = () => document.getElementById(BLOCK_ID)!;
 
 beforeEach(() => {
 	document.documentElement.lang = 'ru';
-	document.body.innerHTML = '<div id="col"><div id="game_area_purchase"><button id="buy">Buy</button></div></div>';
+	document.body.innerHTML = '<div id="col"><div id="game_area_purchase"><div class="game_area_purchase_game_wrapper" id="buy"></div></div></div>';
 });
 
 it('reads the appid only on app pages', () => {
@@ -20,19 +21,34 @@ it('reads the appid only on app pages', () => {
 	for (const url of ['https://store.steampowered.com/bundle/10/', 'https://store.steampowered.com/', 'https://steamcommunity.com/app/10', 'https://store.steampowered.com/app/10x']) expect(appIdOf(url)).toBe(null);
 });
 
-it('puts the block first in the purchase area and leaves the rest alone', async () => {
-	await run(document, URL_, async () => JSON.parse(SALE)); // Millennium hands over an object
+it('puts the block before the purchase box and leaves the rest alone', async () => {
+	await run(document, URL_, async () => JSON.parse(OWNED)); // Millennium hands over an object
 	expect(block().parentElement?.id).toBe('game_area_purchase');
 	expect(block().nextElementSibling?.id).toBe('buy');
-	expect(document.getElementById('buy')).toBeTruthy();
-	expect(block().querySelector('a')!.getAttribute('href')).toBe('steam://openurl_external/https://www.gog.com/en/game/cyberpunk_2077');
 	expect(block().querySelector('img')).toBe(null);
 	expect(block().textContent).toContain('<img src=x>');
-	expect(block().textContent).toContain('-70%');
+});
+
+it('leaves the GOG offer to the public extension', async () => {
+	await run(document, URL_, async () => answer({ ownedByPartner: false }));
+	expect(block().textContent).toBe('Нет в ваших библиотеках GOG');
+	expect(block().querySelector('a')).toBe(null);
+});
+
+it('stays under the card of the public extension, whichever loads first', async () => {
+	const area = document.getElementById('game_area_purchase')!;
+	const addCard = () => area.insertAdjacentHTML('afterbegin', '<div class="gog-card"></div>');
+	const order = () => [...area.children].map((el) => el.id || el.className);
+	addCard();
+	await run(document, URL_, async () => OWNED);
+	expect(order()).toEqual(['gog-card', BLOCK_ID, 'buy']);
+	area.querySelector('.gog-card')!.remove();
+	addCard();
+	expect(order()).toEqual(['gog-card', BLOCK_ID, 'buy']);
 });
 
 it('asks once more by itself after a timeout', async () => {
-	const check = vi.fn<(id: string) => Promise<string>>().mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce(SALE);
+	const check = vi.fn<(id: string) => Promise<string>>().mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce(OWNED);
 	const seen: string[] = [];
 	const observer = new MutationObserver(() => seen.push(block().textContent!));
 	observer.observe(document.body, { childList: true, subtree: true });
@@ -42,19 +58,19 @@ it('asks once more by itself after a timeout', async () => {
 	expect(seen.length).toBeGreaterThan(0);
 	expect(seen.join()).not.toContain('неизвестно'); // no error flash before the retry
 	expect(check).toHaveBeenCalledTimes(2);
-	expect(block().textContent).toContain('Купить');
+	expect(block().textContent).toContain('Уже есть');
 });
 
 it('then gives up, retries on click, never duplicates', async () => {
 	const never = new Promise<string>(() => {});
-	const check = vi.fn<(id: string) => Promise<string>>().mockReturnValueOnce(never).mockReturnValueOnce(never).mockResolvedValueOnce(SALE);
+	const check = vi.fn<(id: string) => Promise<string>>().mockReturnValueOnce(never).mockReturnValueOnce(never).mockResolvedValueOnce(OWNED);
 	const done = run(document, URL_, check, 20);
 	expect(block().textContent).toContain('проверяю');
 	await done;
 	expect(check).toHaveBeenCalledTimes(2);
 	expect(block().textContent).toContain('неизвестно');
 	block().querySelector('button')!.click();
-	await vi.waitFor(() => expect(block().textContent).toContain('Купить'));
+	await vi.waitFor(() => expect(block().textContent).toContain('Уже есть'));
 	expect(document.querySelectorAll(`#${BLOCK_ID}`).length).toBe(1);
 });
 
@@ -73,16 +89,19 @@ it('DLC and soundtrack pages are "unknown" without a request', async () => {
 
 it('falls back to a neighbour, and draws nothing without one', async () => {
 	document.body.innerHTML = '<div class="game_area_comingsoon"></div>';
-	expect(await run(document, URL_, async () => SALE)).toBe('sale');
+	expect(await run(document, URL_, async () => OWNED)).toBe('owned');
 	expect(block().nextElementSibling?.className).toBe('game_area_comingsoon');
+	document.body.innerHTML = '<div id="game_area_purchase"><p></p></div>';
+	await run(document, URL_, async () => OWNED);
+	expect(block().nextElementSibling?.tagName).toBe('P');
 	document.body.innerHTML = '<p></p>';
-	expect(await run(document, URL_, async () => SALE)).toBe(null);
+	expect(await run(document, URL_, async () => OWNED)).toBe(null);
 });
 
 it('speaks the language of the page', async () => {
 	document.documentElement.lang = 'en';
-	await run(document, URL_, async () => SALE);
-	for (const text of ['Buy ', 'DRM-free version', 'Open on GOG']) expect(block().textContent).toContain(text);
+	await run(document, URL_, async () => OWNED);
+	expect(block().textContent).toContain('Already on GOG');
 	expect(block().textContent).not.toMatch(/[а-яё]/i);
 	document.documentElement.lang = 'cs';
 	document.getElementById(BLOCK_ID)!.remove();
