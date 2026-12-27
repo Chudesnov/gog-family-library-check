@@ -54,10 +54,10 @@ describe('the mark for the public extension', () => {
 	it.each([
 		['mine', async () => answer({ ownedByMe: true, ownedByPartner: false }), 'yes'],
 		['of both', async () => answer({ ownedByMe: true }), 'yes'],
-		["only the partner's", async () => OWNED, null],
+		["only the partner's", async () => OWNED, 'yes'],
 		['of nobody', async () => answer({ ownedByPartner: false }), null],
 		['not known', async () => '{"error":"bad_token"}', null],
-	])('holds the card while checking, then says whether the game is mine: %s', async (_, check, expected) => {
+	])('holds the card while checking, then says whether the family has the game: %s', async (_, check, expected) => {
 		const done = run(document, URL_, check);
 		expect(mark()).toBe('checking');
 		await done;

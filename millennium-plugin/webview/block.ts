@@ -155,7 +155,7 @@ export async function run(doc: Document, url: string, check: Check, timeoutMs = 
 		// The Fly machine sleeps when idle and takes about 5 s to wake up, so ask once more.
 		// Keep the neutral "checking" state meanwhile: an error that corrects itself is just a flash.
 		if (first && view.kind === 'unknown' && view.retry) return attempt(false);
-		if (view.mine) doc.documentElement.setAttribute(OWNED_MARK, 'yes');
+		if (view.kind === 'owned') doc.documentElement.setAttribute(OWNED_MARK, 'yes');
 		draw(doc, view, () => {
 			draw(doc, null, () => {});
 			void attempt(false);
@@ -168,7 +168,7 @@ export async function run(doc: Document, url: string, check: Check, timeoutMs = 
 		draw(doc, null, () => {});
 		return shown(await attempt(true));
 	} finally {
-		// Not the user's or not known: the card must not wait any longer.
+		// Not owned or not known: the card must not wait any longer.
 		if (root.getAttribute(OWNED_MARK) === 'checking') root.removeAttribute(OWNED_MARK);
 	}
 }
