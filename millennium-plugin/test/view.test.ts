@@ -19,6 +19,12 @@ describe('toView', () => {
 		expect(view({ ownedByPartner: true }).title).toBe('Уже есть на GOG: у Анны');
 		expect(view({ ownedByMe: true, ownedByPartner: true }).title).toBe('Уже есть на GOG: у обоих');
 	});
+	it('names the owners next to the Steam Family too', () => {
+		const titles = (lang: Lang) => [{ ownedByMe: true }, { ownedByPartner: true }, { ownedByMe: true, ownedByPartner: true }].map((over) => view(over, lang).steamTitle);
+		expect(titles('ru')).toEqual(['вас', 'Анны', 'обоих'].map((who) => `Уже есть в семье Steam и на GOG (у ${who})`));
+		expect(titles('en')).toEqual(['you', 'Anna', 'you and Anna'].map((who) => `Already in your Steam Family and on GOG (${who})`));
+		expect(view().steamTitle).toBe(undefined);
+	});
 	it('labels owned games only', () => {
 		expect(view({ ownedByMe: true }).flag).toEqual({ text: 'В вашей библиотеке GOG', family: false });
 		expect(view({ ownedByPartner: true }).flag).toEqual({ text: 'В семейной библиотеке GOG', family: true });
@@ -67,7 +73,7 @@ describe('languages', () => {
 		const marks = (text: string) => (text.match(/\{\w\}/g) ?? []).sort().join();
 		for (const [lang, texts] of Object.entries(TEXTS)) {
 			for (const [key, text] of Object.entries(texts)) {
-				if (lang === 'ru' && key === 'ownedBoth') continue; // "у обоих" needs no name
+				if (lang === 'ru' && (key === 'ownedBoth' || key === 'ownerBoth')) continue; // "у обоих" needs no name
 				expect([lang, key, marks(text)]).toEqual([lang, key, marks(TEXTS.en[key as keyof typeof TEXTS.en])]);
 			}
 		}

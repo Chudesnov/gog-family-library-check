@@ -27,17 +27,10 @@ const isExtra = (doc: Document) => doc.querySelector('.game_area_bubble, .game_a
 const steamNotice = (doc: Document) => doc.querySelector<HTMLElement>('.game_purchase_area_owned_by_family');
 
 /**
- * Inside Steam's family notice if there is one, so the page never has two dark boxes. Otherwise right before Steam's own
- * purchase box, over which the label hangs. The public extension prepends its GOG card to the same area, so the
+ * Right before Steam's own purchase box, over which the label hangs. The public extension prepends its GOG card to the same area, so the
  * order on the page is the same whichever of the two loads first.
  */
 function insert(doc: Document, block: HTMLElement): boolean {
-	const notice = steamNotice(doc);
-	if (notice) {
-		notice.style.height = 'auto'; // Steam fixes it at one line
-		notice.append(block);
-		return true;
-	}
 	const box = doc.querySelector('.game_area_purchase_game_wrapper');
 	const area = doc.querySelector('#game_area_purchase, .game_area_purchase');
 	if (!box && area) {
@@ -64,8 +57,6 @@ function icon(doc: Document, kind: keyof typeof ICONS, size = 16, color = ICONS[
 }
 
 const NOTICE = 'position:relative;box-sizing:border-box;min-height:40px;padding:12px 16px 12px 46px;border-radius:4px;background:rgba(0,0,0,.2);color:#acb2b8;font-size:12px;line-height:16px;';
-/** A second line of Steam's notice, which has the background and the 46px inset already. */
-const LINE = 'position:relative;box-sizing:border-box;margin-inline-start:-46px;padding:12px 16px 12px 46px;color:#acb2b8;font-size:12px;line-height:16px;';
 const LINK = 'padding:0;border:0;background:none;color:#66c0f4;font:inherit;text-decoration:underline;cursor:pointer;';
 
 function element(doc: Document, tag: string, css: string, text?: string): HTMLElement {
@@ -113,17 +104,26 @@ function notice(doc: Document, view: View | null, onRetry: () => void): Element[
 export function draw(doc: Document, view: View | null, onRetry: () => void): void {
 	// Steam's notice already says the game is in the family. Only a copy on GOG adds to that, so nothing
 	// else is shown next to it, not even "checking": the block would appear just to go away.
-	if (steamNotice(doc) && view?.kind !== 'owned') return;
+	const steam = steamNotice(doc);
+	if (steam && !view?.steamTitle) return;
 	let block = doc.getElementById(BLOCK_ID);
 	if (!block) {
 		block = doc.createElement('div');
 		block.id = BLOCK_ID;
 		block.setAttribute('role', 'status');
 		block.lang = pageLang(doc); // differs from the page's when falling back to English
-		if (!insert(doc, block)) return;
+		// One line about both: Steam's text gives way to ours, its box and icon stay.
+		if (steam) (steam.querySelector('.family_info p') ?? steam.querySelector('.family_info') ?? steam).replaceChildren(block);
+		else if (!insert(doc, block)) return;
 	}
-	block.style.cssText = steamNotice(doc) ? LINE : NOTICE;
-	block.replaceChildren(...notice(doc, view, onRetry));
+	if (steam) {
+		block.style.cssText = 'display:inline;';
+		block.textContent = view!.steamTitle!;
+		block.title = view!.notes.join('\n');
+	} else {
+		block.style.cssText = NOTICE;
+		block.replaceChildren(...notice(doc, view, onRetry));
+	}
 	doc.getElementById(FLAG_ID)?.remove();
 	if (view?.flag) flag(doc, block, view.flag);
 }

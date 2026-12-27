@@ -20,6 +20,8 @@ export interface View {
 	title: string;
 	notes: string[];
 	retry: boolean;
+	/** Says it together with Steam's own family notice; only for an owned game. */
+	steamTitle?: string;
 	/** The coloured label on the purchase box; only for an owned game. */
 	flag?: { text: string; family: boolean };
 }
@@ -77,7 +79,15 @@ export function toView(raw: unknown, lang: Lang, now = Date.now()): View {
 
 	if (data.ownedByMe || data.ownedByPartner) {
 		const title = data.ownedByMe && data.ownedByPartner ? t.ownedBoth : data.ownedByMe ? t.ownedMe : t.ownedPartner;
-		return { kind: 'owned', title: fill(title, { n: name }), notes: libraries, retry: false, flag: { text: data.ownedByMe ? t.flagMine : t.flagFamily, family: !!data.ownedByPartner } };
+		const owner = data.ownedByMe && data.ownedByPartner ? fill(t.ownerBoth, { n: name }) : data.ownedByMe ? t.ownerMe : name;
+		return {
+			kind: 'owned',
+			title: fill(title, { n: name }),
+			steamTitle: fill(t.ownedSteam, { n: owner }),
+			notes: libraries,
+			retry: false,
+			flag: { text: data.ownedByMe ? t.flagMine : t.flagFamily, family: !!data.ownedByPartner },
+		};
 	}
 	if (data.match === 'not_found') return { kind: 'none', title: t.notFound, notes: libraries, retry: false };
 

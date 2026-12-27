@@ -68,13 +68,12 @@ describe('next to the Steam Family notice', () => {
 		expect(changed).not.toHaveBeenCalled();
 	});
 
-	it('adds a line to it and a second label when the game is on GOG too', async () => {
+	it('says both in its one line and adds a second label when the game is on GOG too', async () => {
 		const done = run(document, URL_, async () => OWNED);
 		expect(block()).toBe(null);
 		expect(await done).toBe('owned');
-		expect(block().parentElement).toBe(notice());
-		expect(block().style.background).toBe('');
-		expect(block().textContent).toContain('Уже есть на GOG');
+		expect(notice().textContent).toBe('Уже есть в семье Steam и на GOG (у <img src=x>)');
+		expect(notice().querySelector('img')).toBe(null);
 		expect(document.querySelector('.package_in_library_flag')!.textContent).toBe('In Steam Family LibraryВ семейной библиотеке GOG');
 	});
 });
