@@ -3,6 +3,8 @@ import { toView, unknownView, type View } from '../shared/view';
 
 export const BLOCK_ID = 'gog-family-library-check';
 const FLAG_ID = `${BLOCK_ID}-flag`;
+/** On <html>, tells the public extension to hold or hide its GOG card. The contract is in the README of steam-alt-store-links. */
+const OWNED_MARK = 'data-gog-owned';
 export const TIMEOUT_MS = 10_000;
 /** 16px icons drawn here, so nothing is loaded and Steam's own files are not relied on. */
 const ICONS: Record<View['kind'] | 'family' | 'loading', { color: string; path: string; solid?: true }> = {
@@ -153,12 +155,20 @@ export async function run(doc: Document, url: string, check: Check, timeoutMs = 
 		// The Fly machine sleeps when idle and takes about 5 s to wake up, so ask once more.
 		// Keep the neutral "checking" state meanwhile: an error that corrects itself is just a flash.
 		if (first && view.kind === 'unknown' && view.retry) return attempt(false);
+		if (view.kind === 'owned') doc.documentElement.setAttribute(OWNED_MARK, 'yes');
 		draw(doc, view, () => {
 			draw(doc, null, () => {});
 			void attempt(false);
 		});
 		return view.kind;
 	};
-	draw(doc, null, () => {});
-	return shown(await attempt(true));
+	const root = doc.documentElement;
+	root.setAttribute(OWNED_MARK, 'checking');
+	try {
+		draw(doc, null, () => {});
+		return shown(await attempt(true));
+	} finally {
+		// Not owned or not known: the card must not wait any longer.
+		if (root.getAttribute(OWNED_MARK) === 'checking') root.removeAttribute(OWNED_MARK);
+	}
 }

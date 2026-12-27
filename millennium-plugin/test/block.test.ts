@@ -11,6 +11,7 @@ const OWNED = answer();
 const block = () => document.getElementById(BLOCK_ID)!;
 
 beforeEach(() => {
+	document.documentElement.removeAttribute('data-gog-owned');
 	document.documentElement.lang = 'ru';
 	document.body.innerHTML = '<div id="col"><div id="game_area_purchase"><div class="game_area_purchase_game_wrapper" id="buy"></div></div></div>';
 });
@@ -45,6 +46,36 @@ it('stays under the card of the public extension, whichever loads first', async 
 	area.querySelector('.gog-card')!.remove();
 	addCard();
 	expect(order()).toEqual(['gog-card', BLOCK_ID, 'buy']);
+});
+
+describe('the mark for the public extension', () => {
+	const mark = () => document.documentElement.getAttribute('data-gog-owned');
+
+	it.each([
+		['mine', async () => answer({ ownedByMe: true, ownedByPartner: false }), 'yes'],
+		['of both', async () => answer({ ownedByMe: true }), 'yes'],
+		["only the partner's", async () => OWNED, 'yes'],
+		['of nobody', async () => answer({ ownedByPartner: false }), null],
+		['not known', async () => '{"error":"bad_token"}', null],
+	])('holds the card while checking, then says whether the family has the game: %s', async (_, check, expected) => {
+		const done = run(document, URL_, check);
+		expect(mark()).toBe('checking');
+		await done;
+		expect(mark()).toBe(expected);
+	});
+
+	it('lets the card go after both timeouts', async () => {
+		await run(document, URL_, () => new Promise(() => {}), 5);
+		expect(mark()).toBe(null);
+	});
+
+	it('is not set when nothing is checked', async () => {
+		document.body.insertAdjacentHTML('afterbegin', '<div class="game_area_bubble"></div>');
+		const done = run(document, URL_, vi.fn());
+		expect(mark()).toBe(null);
+		await done;
+		expect(mark()).toBe(null);
+	});
 });
 
 describe('next to the Steam Family notice', () => {
