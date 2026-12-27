@@ -5,7 +5,7 @@ import main from '../webview/preload';
 
 const answer = {
 	match: 'found', reason: null, ownedByMe: false, ownedByPartner: true, partnerName: 'Лиза', myUpdatedAt: new Date().toISOString(),
-	partnerUpdatedAt: new Date().toISOString(), store: 'available', price: 1, currency: 'CZK', url: null,
+	partnerUpdatedAt: new Date().toISOString(),
 };
 
 it('works inside a frame, as the Steam client may show the store, and leaves a trace in the log', async () => {

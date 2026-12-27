@@ -2,21 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { genitive, localName, NAMES } from '../shared/names';
 import { langOf, langOfClient, TEXTS, type Lang } from '../shared/texts';
-import { safeLink, toView, unknownView } from '../shared/view';
+import { toView, unknownView } from '../shared/view';
 
 const NOW = Date.parse('2026-12-24T12:00:00Z');
 const fresh = '2026-12-23T12:00:00Z';
 const answer = (over = {}) =>
 	JSON.stringify({
 		match: 'found', reason: null, ownedByMe: false, ownedByPartner: false, partnerName: 'Анна', myUpdatedAt: fresh, partnerUpdatedAt: fresh,
-		store: 'available', price: 393, currency: 'CZK', url: 'https://www.gog.com/en/game/cyberpunk_2077', ...over,
+		...over,
 	});
 const view = (over = {}, lang: Lang = 'ru') => toView(answer(over), lang, NOW);
 
 describe('toView', () => {
-	it('ownership wins over the store', () => {
+	it('names the owners', () => {
 		expect(view({ ownedByMe: true }).title).toBe('Уже есть на GOG: у вас');
-		expect(view({ ownedByPartner: true, store: 'unknown' }).title).toBe('Уже есть на GOG: у Анны');
+		expect(view({ ownedByPartner: true }).title).toBe('Уже есть на GOG: у Анны');
 		expect(view({ ownedByMe: true, ownedByPartner: true }).title).toBe('Уже есть на GOG: у обоих');
 	});
 	it('labels owned games only', () => {
@@ -24,25 +24,16 @@ describe('toView', () => {
 		expect(view({ ownedByPartner: true }).flag).toEqual({ text: 'В семейной библиотеке GOG', family: true });
 		expect([view(), view({ match: 'not_found' }), unknownView('ru', 'api')].map((v) => v.flag)).toEqual([undefined, undefined, undefined]);
 	});
-	it('shows the price and link', () => {
-		const v = view();
-		expect(v.title).toBe('Продаётся на GOG'); // an older API sends neither the title nor the old price
-		expect(v.price!.now.replace(/\s/g, ' ')).toBe('393 CZK');
-		expect(v.price!.discount).toBe(null);
-		expect(v.link).toBe('https://www.gog.com/en/game/cyberpunk_2077');
-		expect(v.notes).toEqual([]);
-		expect(view({ price: 0 }).price!.now).toBe('Бесплатно');
-		const sale = view({ title: 'Cyberpunk 2077', price: 196, basePrice: 656 });
-		expect(sale.title).toBe('Купить Cyberpunk 2077 на GOG');
-		expect([sale.price!.before!.replace(/\s/g, ' '), sale.price!.discount]).toEqual(['656 CZK', '-70%']);
-		expect(view({ price: null, currency: null }).price).toBe(undefined);
+	it('says "no" only when both libraries were checked', () => {
+		expect(view()).toEqual({ kind: 'none', title: 'Нет в ваших библиотеках GOG', notes: [], retry: false });
+		expect(view({ match: 'not_found' }).title).toBe('На GOG не найдено');
+		for (const over of [{ ownedByMe: null }, { ownedByPartner: null }, { ownedByMe: null, myUpdatedAt: null }]) expect(view(over).kind).toBe('unknown');
 	});
-	it('separates "not found" from "not sold now"', () => {
-		expect(view({ match: 'not_found', store: 'unavailable', url: null }).title).toBe('На GOG не найдено');
-		expect(view({ store: 'unavailable', url: null }).title).toBe('Сейчас не продаётся на GOG');
+	it('does not depend on the GOG offer', () => {
+		for (const store of ['available', 'unavailable', 'unknown']) expect(view({ store, price: 393, currency: 'CZK' })).toEqual(view());
 	});
 	it('never turns an error into "no"', () => {
-		const bad = [undefined, null, '', 'nope', 'null', '[]', '{}', '{"error":"network"}', '{"error":"surprise"}', answer({ match: 'x' }), answer({ ownedByMe: undefined }), answer({ match: 'unknown', reason: 'timeout' }), answer({ store: 'unknown' })];
+		const bad = [undefined, null, '', 'nope', 'null', '[]', '{}', '{"error":"network"}', '{"error":"surprise"}', answer({ match: 'x' }), answer({ ownedByMe: undefined }), answer({ match: 'unknown', reason: 'timeout' })];
 		for (const raw of bad) expect(toView(raw, 'ru', NOW).kind).toBe('unknown');
 	});
 	it('accepts a reply that Millennium has already parsed', () => {
@@ -65,9 +56,6 @@ describe('toView', () => {
 	it('declines only what it knows how to', () => {
 		expect(['Анна', 'Ольга', 'Маша', 'Аня', 'Андрей', 'Игорь', 'Иван', 'Anna', 'Отто'].map(genitive)).toEqual(['Анны', 'Ольги', 'Маши', 'Ани', 'Андрея', 'Игоря', 'Ивана', 'Anna', 'Отто']);
 	});
-	it('links only to GOG', () => {
-		for (const url of ['https://evil.com/', 'javascript:alert(1)', 'https://www.gog.com.evil.com/x', 'https://www.gog.com/x?y=1', null]) expect(safeLink(url)).toBe(null);
-	});
 });
 
 describe('languages', () => {
@@ -84,13 +72,11 @@ describe('languages', () => {
 			}
 		}
 	});
-	it('shows names and prices the local way', () => {
+	it('shows names the local way', () => {
 		const liza = { partnerName: 'Лиза', ownedByPartner: true };
 		expect(view(liza, 'en').title).toBe('Already on GOG: Liza owns it');
 		expect(view({ ...liza, partnerName: 'Liza' }, 'ru').title).toBe('Уже есть на GOG: у Лизы');
 		expect(localName('Zed', 'en')).toBe('Zed');
-		expect(view({ title: 'Game {n}' }, 'de').title).toBe('Game {n} auf GOG kaufen');
-		expect(view({}, 'en').price!.now.replace(/\s/g, ' ')).toBe('CZK 393');
 	});
 	it('knows the same names as the userscript', () => {
 		const source = readFileSync(new URL('../../userscript/gog-family-library-check.user.js', import.meta.url), 'utf8');
