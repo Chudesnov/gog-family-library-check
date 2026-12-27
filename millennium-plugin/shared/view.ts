@@ -24,6 +24,8 @@ export interface View {
 	steamTitle?: string;
 	/** The coloured label on the purchase box; only for an owned game. */
 	flag?: { text: string; family: boolean };
+	/** The user has the game, not only the partner. */
+	mine?: boolean;
 }
 
 const DAY = 24 * 3600e3;
@@ -87,6 +89,7 @@ export function toView(raw: unknown, lang: Lang, now = Date.now()): View {
 			notes: libraries,
 			retry: false,
 			flag: { text: data.ownedByMe ? t.flagMine : t.flagFamily, family: !!data.ownedByPartner },
+			mine: !!data.ownedByMe,
 		};
 	}
 	if (data.match === 'not_found') return { kind: 'none', title: t.notFound, notes: libraries, retry: false };
