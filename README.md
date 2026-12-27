@@ -77,7 +77,7 @@ npm run typecheck
 API_URL=https://… npm run build:userscript   # dist/gog-family-library-check.user.js
 ```
 
-**Сборка в CI.** GitHub Actions проверяет каждый PR, а после мержа в `main` подставляет адрес API и публикует готовый скрипт и zip плагина на GitHub Pages (Settings → Pages → Source: GitHub Actions). Адрес берётся из секрета репозитория `API_URL` (Settings → Secrets and variables → Actions), например `https://имя.fly.dev`. В готовых файлах он виден всем, но без токена API ничего не отдаёт. Скрипт обновляется у пользователей, только если вырос `@version`; при смене адреса его тоже нужно поднять.
+**Сборка в CI.** GitHub Actions проверяет каждый PR и прикладывает к запуску сборки для тестирования: скрипт и zip плагина (Checks → Build → Artifacts, нужен вход в GitHub). Сборки PR из форков собраны с тестовым адресом API и не работают. После мержа в `main` он публикует готовый скрипт и zip плагина на GitHub Pages (Settings → Pages → Source: GitHub Actions). Адрес берётся из секрета репозитория `API_URL` (Settings → Secrets and variables → Actions), например `https://имя.fly.dev`. В готовых файлах он виден всем, но без токена API ничего не отдаёт. Скрипт обновляется у пользователей, только если вырос `@version`; при смене адреса его тоже нужно поднять.
 
 ## Деплой на Fly.io
 

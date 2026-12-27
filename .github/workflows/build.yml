@@ -23,7 +23,12 @@ jobs:
       - run: npm test
       - run: npm run build:userscript
         env:
-          API_URL: https://test.example.com
+          API_URL: ${{ secrets.API_URL || 'https://test.example.com' }} # forks don't get the secret
+      - uses: actions/upload-artifact@v7 # to test the PR
+        if: github.event_name == 'pull_request'
+        with:
+          path: dist/gog-family-library-check.user.js
+          archive: false
 
   plugin:
     runs-on: ubuntu-latest
@@ -43,7 +48,14 @@ jobs:
       - run: npm test
       - run: npm run build
         env:
-          API_URL: https://test.example.com
+          API_URL: ${{ secrets.API_URL || 'https://test.example.com' }}
+      # The same layout as the published zip: the plugin's folder at the top.
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request'
+        with:
+          name: gog-family-library-check-millennium
+          path: millennium-plugin/dist
+          include-hidden-files: true # .millennium
 
   # GitHub Pages, not a release: Safari on iOS downloads release files instead of opening them.
   publish:
