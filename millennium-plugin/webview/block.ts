@@ -2,6 +2,7 @@ import { langOf, TEXTS } from '../shared/texts';
 import { toView, unknownView, type View } from '../shared/view';
 
 export const BLOCK_ID = 'gog-family-library-check';
+const FLAG_ID = `${BLOCK_ID}-flag`;
 export const TIMEOUT_MS = 10_000;
 /** 16px icons drawn here, so nothing is loaded and Steam's own files are not relied on. */
 const ICONS: Record<View['kind'] | 'family' | 'loading', { color: string; path: string; solid?: true }> = {
@@ -22,11 +23,21 @@ const textsOf = (doc: Document) => TEXTS[pageLang(doc)];
 /** Steam marks DLC, soundtrack and similar pages with a bubble above the title. */
 const isExtra = (doc: Document) => doc.querySelector('.game_area_bubble, .game_area_dlc_bubble, .game_area_soundtrack_bubble') !== null;
 
+/** Steam's "A member of your Steam Family already owns this game", rendered by the server. */
+const steamNotice = (doc: Document) => doc.querySelector<HTMLElement>('.game_purchase_area_owned_by_family');
+
 /**
- * Right before Steam's own purchase box, over which the label hangs. The public extension prepends its GOG
- * card to the same area, so the order on the page is the same whichever of the two loads first.
+ * Inside Steam's family notice if there is one, so the page never has two dark boxes. Otherwise right before Steam's own
+ * purchase box, over which the label hangs. The public extension prepends its GOG card to the same area, so the
+ * order on the page is the same whichever of the two loads first.
  */
 function insert(doc: Document, block: HTMLElement): boolean {
+	const notice = steamNotice(doc);
+	if (notice) {
+		notice.style.height = 'auto'; // Steam fixes it at one line
+		notice.append(block);
+		return true;
+	}
 	const box = doc.querySelector('.game_area_purchase_game_wrapper');
 	const area = doc.querySelector('#game_area_purchase, .game_area_purchase');
 	if (!box && area) {
@@ -53,6 +64,8 @@ function icon(doc: Document, kind: keyof typeof ICONS, size = 16, color = ICONS[
 }
 
 const NOTICE = 'position:relative;box-sizing:border-box;min-height:40px;padding:12px 16px 12px 46px;border-radius:4px;background:rgba(0,0,0,.2);color:#acb2b8;font-size:12px;line-height:16px;';
+/** A second line of Steam's notice, which has the background and the 46px inset already. */
+const LINE = 'position:relative;box-sizing:border-box;margin-inline-start:-46px;padding:12px 16px 12px 46px;color:#acb2b8;font-size:12px;line-height:16px;';
 const LINK = 'padding:0;border:0;background:none;color:#66c0f4;font:inherit;text-decoration:underline;cursor:pointer;';
 
 function element(doc: Document, tag: string, css: string, text?: string): HTMLElement {
@@ -69,11 +82,17 @@ function retryButton(doc: Document, onRetry: () => void): HTMLElement {
 	return button;
 }
 
-/** Steam's "In Steam Family Library" label (.package_in_library_flag), in GOG's purple. It hangs over the box below. */
-function flag(doc: Document, { text, family }: NonNullable<View['flag']>): HTMLElement {
-	const label = element(doc, 'div', 'position:absolute;inset-inline-start:-6px;bottom:-10px;z-index:5;display:flex;align-items:center;gap:3px;height:18px;padding:0 6px 0 4px;background:linear-gradient(to right,#c65bd0 5%,#7b237f 60%);box-shadow:1px 1px 2px #000;color:#eee;font-family:"Motiva Sans",sans-serif;font-size:10px;line-height:19px;text-transform:uppercase;white-space:nowrap;');
+/**
+ * Steam's "In Steam Family Library" label (.package_in_library_flag), in GOG's purple. It hangs over the box below,
+ * or stands right after Steam's label if the box already has one.
+ */
+function flag(doc: Document, block: HTMLElement, { text, family }: NonNullable<View['flag']>): void {
+	const steamLabel = doc.querySelector('.game_area_purchase_game_wrapper')?.querySelector('.package_in_library_flag');
+	const place = steamLabel ? 'inset-inline-start:calc(100% + 4px);top:0;' : 'inset-inline-start:-6px;bottom:-10px;';
+	const label = element(doc, 'div', `position:absolute;${place}z-index:5;display:flex;align-items:center;gap:3px;height:18px;padding:0 6px 0 4px;background:linear-gradient(to right,#c65bd0 5%,#7b237f 60%);box-shadow:1px 1px 2px #000;color:#eee;font-family:"Motiva Sans",sans-serif;font-size:10px;line-height:19px;text-transform:uppercase;white-space:nowrap;`);
+	label.id = FLAG_ID;
 	label.append(icon(doc, family ? 'family' : 'owned', 10, '#eee'), element(doc, 'span', '', text));
-	return label;
+	(steamLabel ?? block).append(label);
 }
 
 /**
@@ -88,10 +107,13 @@ function notice(doc: Document, view: View | null, onRetry: () => void): Element[
 	const kind = !view ? 'loading' : view.flag?.family ? 'family' : view.kind;
 	const mark = icon(doc, kind) as SVGElement;
 	mark.style.cssText = 'position:absolute;inset-inline-start:15px;top:12px;';
-	return [mark, row, ...notes, ...(view?.flag ? [flag(doc, view.flag)] : [])];
+	return [mark, row, ...notes];
 }
 
 export function draw(doc: Document, view: View | null, onRetry: () => void): void {
+	// Steam's notice already says the game is in the family. Only a copy on GOG adds to that, so nothing
+	// else is shown next to it, not even "checking": the block would appear just to go away.
+	if (steamNotice(doc) && view?.kind !== 'owned') return;
 	let block = doc.getElementById(BLOCK_ID);
 	if (!block) {
 		block = doc.createElement('div');
@@ -100,16 +122,18 @@ export function draw(doc: Document, view: View | null, onRetry: () => void): voi
 		block.lang = pageLang(doc); // differs from the page's when falling back to English
 		if (!insert(doc, block)) return;
 	}
-	block.style.cssText = NOTICE;
+	block.style.cssText = steamNotice(doc) ? LINE : NOTICE;
 	block.replaceChildren(...notice(doc, view, onRetry));
+	doc.getElementById(FLAG_ID)?.remove();
+	if (view?.flag) flag(doc, block, view.flag);
 }
 
 type Check = (appid: string) => Promise<unknown>;
 
-/** Resolves to the kind of answer shown, or null if there is no block. */
-export async function run(doc: Document, url: string, check: Check, timeoutMs = TIMEOUT_MS): Promise<View['kind'] | null> {
+/** Resolves to the kind of answer for the log, or null if the page has no place for the block. */
+export async function run(doc: Document, url: string, check: Check, timeoutMs = TIMEOUT_MS): Promise<string | null> {
 	const appid = appIdOf(url);
-	const shown = (kind: View['kind']) => (doc.getElementById(BLOCK_ID) ? kind : null);
+	const shown = (kind: View['kind']) => (doc.getElementById(BLOCK_ID) ? kind : steamNotice(doc) ? `${kind}, not shown next to the Steam Family notice` : null);
 	if (!appid) return null;
 	const lang = pageLang(doc);
 	if (isExtra(doc)) {

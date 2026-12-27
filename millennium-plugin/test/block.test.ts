@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { appIdOf, BLOCK_ID, run } from '../webview/block';
 
 const URL_ = 'https://store.steampowered.com/app/1091500/Cyberpunk_2077/';
@@ -45,6 +45,38 @@ it('stays under the card of the public extension, whichever loads first', async 
 	area.querySelector('.gog-card')!.remove();
 	addCard();
 	expect(order()).toEqual(['gog-card', BLOCK_ID, 'buy']);
+});
+
+describe('next to the Steam Family notice', () => {
+	const notice = () => document.querySelector<HTMLElement>('.game_purchase_area_owned_by_family')!;
+	beforeEach(() => {
+		document.getElementById('buy')!.innerHTML = '<div class="package_in_library_flag in_family_library"><span>In Steam Family Library</span></div>';
+		document.getElementById('buy')!.insertAdjacentHTML('beforebegin', '<div class="game_purchase_area_owned_by_family"><div class="family_info"><p>In family</p></div></div>');
+	});
+
+	it.each([
+		['not owned', async () => answer({ ownedByPartner: false }), 'none'],
+		['not on GOG', async () => answer({ ownedByPartner: false, match: 'not_found' }), 'none'],
+		['an error', async () => '{"error":"network"}', 'unknown'],
+	])('never adds anything for %s, not even while checking', async (_, check, kind) => {
+		const changed = vi.fn();
+		const observer = new MutationObserver(changed);
+		observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+		expect(await run(document, URL_, check)).toBe(`${kind}, not shown next to the Steam Family notice`);
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		observer.disconnect();
+		expect(changed).not.toHaveBeenCalled();
+	});
+
+	it('adds a line to it and a second label when the game is on GOG too', async () => {
+		const done = run(document, URL_, async () => OWNED);
+		expect(block()).toBe(null);
+		expect(await done).toBe('owned');
+		expect(block().parentElement).toBe(notice());
+		expect(block().style.background).toBe('');
+		expect(block().textContent).toContain('Уже есть на GOG');
+		expect(document.querySelector('.package_in_library_flag')!.textContent).toBe('In Steam Family LibraryВ семейной библиотеке GOG');
+	});
 });
 
 it('asks once more by itself after a timeout', async () => {
